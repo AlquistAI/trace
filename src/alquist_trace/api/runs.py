@@ -31,6 +31,7 @@ from typing import Literal
 from ..files import current_version, policy_versions, read_json, write_json
 from ..packs import PackError, copy_visible
 from ..pipeline import Config, RunRequest, load_config, run_pipeline
+from ..steps.generate import MAX_TURNS
 from ..steps.verify import verify_policy, warnings
 
 RunState = Literal['queued', 'running', 'done', 'error']
@@ -154,13 +155,14 @@ def reverify(path: Path) -> None:
 def progress(path: Path, status: dict, stages: list[str]) -> dict | None:
     """Where a running run is, from the files its stages left so far: `stage`, the stage going on (the first of
     `stages`, in run order, without a record in stages/); `stages`, all of them; `turn`, the number of the model turn
-    while the generate stage goes on. None when the run is not running."""
+    while the generate stage goes on, and `max_turns`, the most it may take there. None when the run is not running."""
     if status.get('state') != 'running':
         return None
     recorded = {p.stem.split('-', 1)[-1] for p in (path / 'stages').glob('*.json')}
     stage = next((s for s in stages if s not in recorded), None)
     turn = len([p for p in (path / 'turns').glob('*') if p.is_dir()]) if stage == 'generate' else 0
-    return {'stage': stage, 'stages': stages, 'turn': turn or None}
+    generating = stage == 'generate'
+    return {'stage': stage, 'stages': stages, 'turn': turn or None, 'max_turns': MAX_TURNS if generating else None}
 
 
 def verification(path: Path) -> dict:

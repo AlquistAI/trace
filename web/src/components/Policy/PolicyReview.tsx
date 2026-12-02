@@ -24,10 +24,13 @@ const Toolbar = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  /* as tall as the header of the norm pane, so both panes start their content on one line */
+  min-height: 50px;
+  padding: 8px 16px;
   border-bottom: ${({ theme }) => theme.borders.default};
   background: ${({ theme }) => theme.colors.white};
   font-size: 12px;
+  flex-shrink: 0;
 
   .spacer {
     flex: 1;
@@ -54,7 +57,7 @@ const Results = styled.section`
   overflow: auto;
   border-top: ${({ theme }) => theme.borders.default};
   background: ${({ theme }) => theme.colors.white};
-  padding: 8px 12px;
+  padding: 10px 16px;
   font-size: 12px;
 
   h2 {

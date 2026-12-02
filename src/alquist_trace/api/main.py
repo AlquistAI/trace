@@ -107,6 +107,7 @@ class Progress(BaseModel):
     stage: str | None = Field(description='The stage going on; null between the last stage and the end of the run.')
     stages: list[str] = Field(description='The stages of the pipeline in run order.')
     turn: int | None = Field(default=None, description='The model turn going on (1-based) while the stage is generate.')
+    max_turns: int | None = Field(default=None, description='The most model turns the generate stage takes; null in other stages.')
 
 
 class RunDetail(Run):

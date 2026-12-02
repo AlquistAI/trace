@@ -264,7 +264,7 @@ def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     stages = ['load', 'retrieve', 'generate', 'verify']
     rid, path = runs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
     runs_module.update_status(rid, state='running')
-    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'load', 'stages': stages, 'turn': None}
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'load', 'stages': stages, 'turn': None, 'max_turns': None}
 
     (path / 'stages').mkdir()
     for record in ('01-load.json', '02-retrieve.json'):  # what the stages that finished leave behind
@@ -272,6 +272,6 @@ def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     (path / 'turns' / '01').mkdir(parents=True)
     (path / 'turns' / '02').mkdir()
 
-    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'generate', 'stages': stages, 'turn': 2}
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'generate', 'stages': stages, 'turn': 2, 'max_turns': 4}
     runs_module.update_status(rid, state='done')
     assert api.get(f'/api/runs/{rid}').json()['progress'] is None

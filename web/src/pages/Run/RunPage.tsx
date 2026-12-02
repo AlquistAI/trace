@@ -23,14 +23,20 @@ const Bar = styled.div`
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: ${({ theme }) => theme.borders.default};
   background: ${({ theme }) => theme.colors.white};
   flex-shrink: 0;
 
   h1 {
-    font-family: ${({ theme }) => theme.fonts.display};
-    font-size: 16px;
+    font-family: ${({ theme }) => theme.fonts.heading};
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 `;
 

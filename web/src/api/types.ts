@@ -63,11 +63,15 @@ export interface Verification {
   version: number | null;
 }
 
-/** Where a running run is: the stage going on (null between the last stage and the end), and the model turn while it generates. */
+/**
+ * Where a running run is: the stage going on (null between the last stage and the end), all stages in order, and the
+ * model turn while it generates out of the most it may take (both null outside the generate stage).
+ */
 export interface Progress {
   stage: string | null;
   stages: string[];
   turn: number | null;
+  max_turns: number | null;
 }
 
 /** A run with what the review page shows: its norm documents, current policy and verification results. */
