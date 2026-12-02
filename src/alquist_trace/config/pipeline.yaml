@@ -8,3 +8,6 @@ stages:
   generate:
     run: alquist_trace.steps.generate.generate
     output: alquist_trace.steps.generate.Generated
+  verify:
+    run: alquist_trace.steps.verify.verify
+    output: alquist_trace.steps.verify.Verified
