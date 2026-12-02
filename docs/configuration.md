@@ -8,6 +8,7 @@ Every setting is an environment variable (or a line in `.env`, see [Connecting y
 | `LLM_BASE_URL` | empty (api.openai.com) | The OpenAI-compatible endpoint, e.g. `http://localhost:8000/v1`. |
 | `LLM_API_KEY` | `OPENAI_API_KEY` | The key of that endpoint. It may stay empty for a custom `LLM_BASE_URL`. |
 | `LLM_MODEL` | none (required for `openai` and `anthropic`) | The model name. |
+| `LLM_TIMEOUT` | `1800` | Seconds to wait for one answer of the `openai` provider; local models that think can take many minutes per turn. |
 | `OPENAI_API_KEY` | none | Used when `LLM_API_KEY` (or, for embeddings, `EMBED_API_KEY`) is empty. |
 | `ANTHROPIC_API_KEY` | none | The key for `LLM_PROVIDER=anthropic`. |
 | `LLM_ANSWER_FILE` | none (required for `file`) | The answer file for `LLM_PROVIDER=file`. |
