@@ -13,7 +13,7 @@ Thanks for helping. Bugs and ideas go to GitHub Issues; changes come as pull req
 
 - Tests check behaviour at public seams: a run folder produced from a norm pack and a task (with a scripted fake
   model and real OPA), the HTTP API, and what the review web shows. Tests make no network calls and need no API key.
-- Use the domain words of `GLOSSARY.md` (norm pack, norm document, task, policy, rule, citation) in code and docs.
+- Use the domain words of `GLOSSARY.md` in code and docs; reviews also check the rules in `CODING_STANDARDS.md`.
 - `TRACE_DOCKER_TESTS=1` also runs the test that validates `docker-compose.yml` (needs Docker).
 - A new environment variable goes into the configuration reference in `README.md` and into `.env.example`; a test
   checks both.
