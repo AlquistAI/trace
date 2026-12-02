@@ -16,10 +16,8 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
-import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import opa, packs
@@ -27,9 +25,7 @@ from .citations.rego import citation_map
 from .files import current_version, read_json
 from .packs import PackError, read_task
 
-BUNDLED_PACKS = opa.REPO / 'packs'
 VERIFIED = ('valid', 'repaired')
-_HARNESS = '__trace_eval'
 
 
 # --- finding the hidden tests -------------------------------------------------------------------------------------
@@ -55,63 +51,6 @@ def hidden_task(pack: Path, task_id: str) -> HiddenTask:
     tests = packs.hidden_tests(pack, task_id)
     meta = packs.task_meta(pack, task_id)
     return HiddenTask(package=meta['package'], outputs={o['name']: o for o in meta['outputs']}, tests=tests)
-
-
-# --- running the policy -----------------------------------------------------------------------------------------
-
-
-def _opa(args: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run([str(opa.binary()), *args], capture_output=True, text=True, timeout=opa.TIMEOUT)
-
-
-def _harness(package: str, outputs: list[str]) -> str:
-    """A module whose rule out_<i> maps a case's index to the value of output i for that case's input."""
-    rules = [
-        f'out_{i}[k] := v if {{\n\tsome k\n\tc := data.{_HARNESS}_cases[k]\n\tv := data.{package}.{name} with input as c\n}}'
-        for i, name in enumerate(outputs)
-    ]
-    return f'package {_HARNESS}\n\n' + '\n\n'.join(rules) + '\n'
-
-
-def _run_cases(tmp: Path, outputs: list[str], inputs: list[dict]) -> list[dict] | str:
-    """Per input the defined outputs, or OPA's error when the batch fails."""
-    (tmp / 'cases.json').write_text(json.dumps({f'{_HARNESS}_cases': inputs}), encoding='utf-8')
-    done = _opa(
-        [
-            'eval',
-            '--format',
-            'json',
-            '-d',
-            str(tmp / 'policy.rego'),
-            '-d',
-            str(tmp / 'harness.rego'),
-            '-d',
-            str(tmp / 'cases.json'),
-            f'data.{_HARNESS}',
-        ]
-    )
-    if done.returncode != 0:
-        return (done.stderr or done.stdout).strip()
-    result = json.loads(done.stdout).get('result') or [{}]
-    value = result[0].get('expressions', [{}])[0].get('value') or {}
-    per_output = [value.get(f'out_{i}', {}) for i in range(len(outputs))]
-    return [{name: per_output[i][str(k)] for i, name in enumerate(outputs) if str(k) in per_output[i]} for k in range(len(inputs))]
-
-
-def evaluate_cases(policy: str, package: str, outputs: list[str], inputs: list[dict]) -> list[dict | str]:
-    """The outputs of `package` in `policy` for every input in one OPA call; a case that fails gets OPA's message."""
-    with tempfile.TemporaryDirectory(prefix='trace-eval-') as name:
-        tmp = Path(name)
-        (tmp / 'policy.rego').write_text(policy, encoding='utf-8')
-        (tmp / 'harness.rego').write_text(_harness(package, outputs), encoding='utf-8')
-        batch = _run_cases(tmp, outputs, inputs)
-        if not isinstance(batch, str):
-            return batch
-        out: list[dict | str] = []
-        for case in inputs:  # some case raised an error: find which
-            one = _run_cases(tmp, outputs, [case])
-            out.append(one if isinstance(one, str) else one[0])
-        return out
 
 
 # --- comparing values -------------------------------------------------------------------------------------------
@@ -156,37 +95,64 @@ def _normalize(value, t):
     return value
 
 
-def _equal(a, b) -> bool:
+def _values_equal(a, b) -> bool:
     if isinstance(a, float) and isinstance(b, float):
         return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-6)
     if type(a) is not type(b):
         return False
     if isinstance(a, list):
-        return len(a) == len(b) and all(map(_equal, a, b))
+        return len(a) == len(b) and all(map(_values_equal, a, b))
     if isinstance(a, dict):
-        return a.keys() == b.keys() and all(_equal(a[k], b[k]) for k in a)
+        return a.keys() == b.keys() and all(_values_equal(a[k], b[k]) for k in a)
     return a == b
 
 
-def same(got, expected, entry: dict) -> bool:
+def outputs_equal(got, expected, entry: dict) -> bool:
     """`got` equals `expected` as values of the output `entry` of task.json: sets and unordered arrays ignore order,
     numbers compare with a small tolerance."""
-    return _equal(_normalize(got, entry), _normalize(expected, entry))
+    return _values_equal(_normalize(got, entry), _normalize(expected, entry))
 
 
 def mismatches(got: dict | str, expected: dict, outputs: dict[str, dict]) -> list[str]:
-    """How one case's outputs differ from the expected ones; empty when the case passes."""
+    """How one case's outputs differ from the expected ones (`got` is OPA's message when the case failed); empty when
+    the case passes."""
     if isinstance(got, str):
         return [f'error: {got}']
     out = []
     for name, entry in outputs.items():
         if name not in got:
             out.append(f'{name}: undefined, expected {json.dumps(expected.get(name))}')
-            continue
-        g, e = _normalize(got[name], entry), _normalize(expected.get(name), entry)
-        if not _equal(g, e):
-            out.append(f'{name}: got {json.dumps(g)}, expected {json.dumps(e)}')
+        elif not outputs_equal(got[name], expected.get(name), entry):
+            out.append(f'{name}: got {json.dumps(got[name])}, expected {json.dumps(expected.get(name))}')
     return out
+
+
+# --- checking a policy on cases ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Checked:
+    """A policy run on cases ({input, expected}): the public examples between turns (feedback.py) or the hidden tests
+    of a pack (here). Status compile_error, wrong_package, wrong (some case gives a wrong value or fails) or pass."""
+
+    status: str
+    error: str = ''  # OPA's message for compile_error
+    package: str | None = None  # the package the policy declares
+    failures: list[tuple[int, list[str]]] = field(default_factory=list)  # (index of a failing case, its mismatches)
+
+
+def check_cases(policy: str, package: str, outputs: dict[str, dict], cases: list[dict]) -> Checked:
+    """`opa check` the policy, compare its package with `package`, then evaluate every case in one OPA call and
+    compare each output (`outputs`: name -> task.json entry) with the expected value."""
+    error = opa.check(policy)
+    if error:
+        return Checked('compile_error', error=error)
+    declared = opa.package_of(policy)
+    if declared != package:
+        return Checked('wrong_package', package=declared)
+    got = opa.evaluate_cases(policy, package, list(outputs), [c['input'] for c in cases])
+    failures = [(i, problems) for i, (case, g) in enumerate(zip(cases, got, strict=True)) if (problems := mismatches(g, case['expected'], outputs))]
+    return Checked('wrong' if failures else 'pass', package=declared, failures=failures)
 
 
 # --- scoring runs -----------------------------------------------------------------------------------------------
@@ -195,18 +161,15 @@ def mismatches(got: dict | str, expected: dict, outputs: dict[str, dict]) -> lis
 def score_policy(policy: str | None, task: HiddenTask) -> dict:
     if policy is None:
         return {'status': 'no_policy', 'passed': False}
-    error = opa.check(policy)
-    if error:
-        return {'status': 'compile_error', 'passed': False, 'error': error[:400]}
-    package = opa.package_of(policy)
-    if package != task.package:
-        return {'status': 'wrong_package', 'passed': False, 'error': f'declares {package or "no package"}, expected {task.package}'}
-    got = evaluate_cases(policy, task.package, list(task.outputs), [t['input'] for t in task.tests])
-    failed = [(t, problems) for t, g in zip(task.tests, got, strict=True) if (problems := mismatches(g, t['expected'], task.outputs))]
-    result = {'status': 'wrong' if failed else 'pass', 'passed': not failed, 'tests': len(task.tests), 'failed': len(failed)}
-    if failed:
-        test, problems = failed[0]
-        result['first_failure'] = f'{test.get("name", "test")}: {"; ".join(problems)}'[:400]
+    checked = check_cases(policy, task.package, task.outputs, task.tests)
+    if checked.status == 'compile_error':
+        return {'status': 'compile_error', 'passed': False, 'error': checked.error[:400]}
+    if checked.status == 'wrong_package':
+        return {'status': 'wrong_package', 'passed': False, 'error': f'declares {checked.package or "no package"}, expected {task.package}'}
+    result = {'status': checked.status, 'passed': not checked.failures, 'tests': len(task.tests), 'failed': len(checked.failures)}
+    if checked.failures:
+        index, problems = checked.failures[0]
+        result['first_failure'] = f'{task.tests[index].get("name", "test")}: {"; ".join(problems)}'[:400]
     return result
 
 
@@ -264,7 +227,7 @@ def run_folders(paths: list[Path]) -> list[Path]:
 
 def evaluate_runs(paths: list[Path], places: list[Path] | None = None) -> dict:
     """The report: every run scored, then the solve rate and citation validity per task and overall."""
-    places = places or [BUNDLED_PACKS]
+    places = places or [packs.bundled_root()]
     runs = [score_run(run_dir, places) for run_dir in run_folders(paths)]
     by_task = defaultdict(list)
     for r in runs:

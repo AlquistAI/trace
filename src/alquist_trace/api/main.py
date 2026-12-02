@@ -17,13 +17,12 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from .. import REPO
 from ..env import load_env
 from ..files import current_version
 from ..packs import PackError, task_ids, task_meta
 from ..pipeline import Config, load_config
 from . import catalogue, jobs
-
-REPO = Path(__file__).resolve().parents[3]
 
 
 class Run(BaseModel):

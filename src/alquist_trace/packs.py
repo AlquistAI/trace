@@ -10,6 +10,8 @@
       examples.json           visible   public examples [{input, expected}]
       reference.rego, tests.json, ...   hidden: never copied into a run, never shown to a model
 
+The bundled packs are in $TRACE_PACKS, default <repo>/packs (bundled_root).
+
 A pack is addressed by its id: pack.json `id`, else the name of its folder (pack_id).
 
 A run keeps what the model may see in RUN_DIR/input/ with the same layout: pack.json, docs/, task/. Its pack.json
@@ -19,10 +21,12 @@ always has the pack's `id`, so the run folder names its pack whatever the folder
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import REPO
 from .files import write_json
 
 VISIBLE = ('task.md', 'task.json', 'input_schema.json', 'examples.json')
@@ -52,6 +56,11 @@ class Task:
     @property
     def package(self) -> str:
         return self.meta['package']
+
+
+def bundled_root() -> Path:
+    """The folder of the bundled norm packs: $TRACE_PACKS, default <repo>/packs."""
+    return Path(os.environ.get('TRACE_PACKS') or REPO / 'packs')
 
 
 def _read(path: Path):

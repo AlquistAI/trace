@@ -10,22 +10,16 @@ A pack is addressed by its id (pack.json `id`, else its folder name). Uploaded p
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import tempfile
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from ..packs import PackError, pack_id, pack_meta, task_ids, task_meta
+from ..packs import PackError, bundled_root, pack_id, pack_meta, task_ids, task_meta
 from .jobs import storage_root
 
-REPO = Path(__file__).resolve().parents[3]
 Origin = Literal['bundled', 'uploaded']  # where a pack comes from
-
-
-def bundled_root() -> Path:
-    return Path(os.environ.get('TRACE_PACKS') or REPO / 'packs')
 
 
 def uploaded_root() -> Path:

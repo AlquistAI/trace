@@ -8,10 +8,7 @@ and each wrong or undefined rule value is reported. Hidden tests are never used.
 
 from __future__ import annotations
 
-import json
-
-from . import opa
-from .evaluate import same
+from .evaluate import check_cases
 from .packs import Task
 from .prompt import extract_rego
 
@@ -33,28 +30,12 @@ def feedback(task: Task, answer: str) -> str | None:
 def check_policy(task: Task, policy: str) -> str | None:
     """What is wrong with `policy` (the compiler's message, a wrong package or the public examples it gets wrong),
     or None when there is nothing."""
-    error = opa.check(policy)
-    if error:
-        return f'`opa check policy.rego` failed:\n\n```\n{error[:MAX_ERROR]}\n```'
-    package = opa.package_of(policy)
-    if package != task.package:
-        return f'The policy declares `package {package}`, but the task requires `package {task.package}`.'
-    problems = [f'- Example {i}: {p}' for i, example in enumerate(task.examples, 1) for p in _problems(task, policy, example)]
-    if not problems:
+    checked = check_cases(policy, task.package, {o['name']: o for o in task.meta['outputs']}, task.examples)
+    if checked.status == 'compile_error':
+        return f'`opa check policy.rego` failed:\n\n```\n{checked.error[:MAX_ERROR]}\n```'
+    if checked.status == 'wrong_package':
+        return f'The policy declares `package {checked.package}`, but the task requires `package {task.package}`.'
+    if not checked.failures:
         return None
+    problems = [f'- Example {i + 1}: {p[:MAX_ERROR]}' for i, found in checked.failures for p in found]
     return 'The policy compiles, but evaluating it on the examples from the task gives wrong results:\n\n' + '\n'.join(problems)
-
-
-def _problems(task: Task, policy: str, example: dict) -> list[str]:
-    try:
-        got = opa.evaluate(policy, task.package, example['input'])
-    except opa.OpaError as error:
-        return [f'evaluation error: {str(error)[:MAX_ERROR]}']
-    out = []
-    for output in task.meta['outputs']:
-        name, expected = output['name'], example['expected'][output['name']]
-        if name not in got:
-            out.append(f'{name}: undefined, expected {json.dumps(expected)}')
-        elif not same(got[name], expected, output):
-            out.append(f'{name}: got {json.dumps(got[name])}, expected {json.dumps(expected)}')
-    return out

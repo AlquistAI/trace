@@ -7,8 +7,9 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
 - `src/alquist_trace/`: the Python package. `pipeline/` runs the stages of `config/pipeline.yaml` as a graph on a run
   folder; `steps/` are the stages (load, retrieve, generate, verify); `packs.py` reads norm packs in the NormRego
   format; `retrieval.py` is the hybrid search over the norm documents; `prompt.py` builds the prompt, which includes
-  the Rego v1 reference card `rego_reference.md`; `opa.py` runs OPA; `feedback.py` checks an answer between turns
-  (opa check, package, public examples); `evaluate.py` scores runs on the hidden tests of their pack (`trace eval`);
+  the Rego v1 reference card `rego_reference.md`; `opa.py` runs OPA (check, evaluate, a batch of cases);
+  `evaluate.py` scores runs on the hidden tests of their pack (`trace eval`) with `check_cases`, the one check of a
+  policy on cases, which `feedback.py` uses on the public examples between turns and the verify stage after them;
   `providers/` are the LLM providers;
   `citations/` is the quote matcher and the citation check of a policy;
   `api/` is the FastAPI backend; `cli.py` is the `trace` command.
