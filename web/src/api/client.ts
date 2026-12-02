@@ -1,4 +1,4 @@
-import type { DocumentInfo, Run } from './types';
+import type { Pack, Run, RunDetail } from './types';
 
 /** Thin fetch wrappers over the backend API (see types.ts). Dev: Vite proxies /api to :8000. */
 const BASE = '/api';
@@ -30,19 +30,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listRuns: () => request<Run[]>('/runs'),
+  listPacks: () => request<Pack[]>('/packs'),
 
-  /** Upload norm documents (Markdown) and start a run on them. */
-  createRun: (files: File[], name?: string) => {
+  /** Upload the files of a chosen pack folder, each named by its path (pack.json, docs/…, tasks/…). */
+  uploadPack: (files: File[]) => {
     const form = new FormData();
-    files.forEach((f) => form.append('files', f, f.name));
-    if (name) form.append('name', name);
-    return request<Run>('/runs', { method: 'POST', body: form });
+    files.forEach((f) => form.append('files', f, f.webkitRelativePath || f.name));
+    return request<Pack>('/packs', { method: 'POST', body: form });
   },
 
-  getRun: (id: string) => request<Run>(`/runs/${encodeURIComponent(id)}`),
+  listRuns: () => request<Run[]>('/runs'),
 
-  listDocuments: (id: string) => request<DocumentInfo[]>(`/runs/${encodeURIComponent(id)}/documents`),
+  /** Start a run on a task of a norm pack; it runs in the background (poll getRun). */
+  createRun: (pack: string, task: string) =>
+    request<Run>('/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pack, task }) }),
+
+  getRun: (id: string) => request<RunDetail>(`/runs/${encodeURIComponent(id)}`),
 
   /** Text of a norm document; line n of the text is line n of every citation. */
   getDocument: async (id: string, name: string): Promise<string> =>

@@ -1,5 +1,6 @@
 /**
- * One run ("/runs/:id"): its status while the pipeline runs, then its norm documents with line numbers.
+ * One run ("/runs/:id"): its status while the pipeline runs, then the policy in an editor on the left and the
+ * norm documents with line numbers on the right, with a resizable divider between them.
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,9 +8,11 @@ import { Link, useParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { ArrowLeft } from 'lucide-react';
 import { api } from '../../api/client';
-import type { DocumentInfo, Run } from '../../api/types';
+import type { RunDetail } from '../../api/types';
 import { NAV_SLOT_ID } from '../../components/Layout/AppShell';
+import SplitPane from '../../components/Layout/SplitPane';
 import NormPane from '../../components/Norms/NormPane';
+import PolicyEditor from '../../components/Policy/PolicyEditor';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import { isActive, POLL_MS, STATE_LABEL, STATE_TONE } from '../state';
@@ -79,13 +82,8 @@ function NavBack() {
 
 export default function RunPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const [run, setRun] = useState<Run | null>(null);
-  const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
+  const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.listDocuments(id).then(setDocuments, (e: Error) => setError(e.message));
-  }, [id]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -113,7 +111,7 @@ export default function RunPage() {
         <Center role="alert">The run could not be loaded: {error}</Center>
       </>
     );
-  if (!run || !documents)
+  if (!run)
     return (
       <Center>
         <Spinner $size={24} /> Loading the run…
@@ -131,7 +129,21 @@ export default function RunPage() {
       {run.warnings.map((w) => (
         <Problem key={w}>{w}</Problem>
       ))}
-      <NormPane runId={run.id} documents={documents} />
+      <SplitPane
+        storageKey="trace.split"
+        left={
+          run.policy !== null ? (
+            <PolicyEditor policy={run.policy} />
+          ) : isActive(run.state) ? (
+            <Center>
+              <Spinner $size={20} /> Generating the policy…
+            </Center>
+          ) : (
+            <Center>No policy in this run.</Center>
+          )
+        }
+        right={<NormPane runId={run.id} documents={run.documents} />}
+      />
     </>
   );
 }
