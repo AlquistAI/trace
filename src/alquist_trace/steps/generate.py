@@ -1,4 +1,5 @@
-"""Stage generate: the prompt to the model, then up to MAX_TURNS turns of answer and feedback, and the policy.
+"""Stage generate: the prompt to the model, then up to MAX_TURNS turns of answer and feedback, and the policy. The
+prompt shows the clauses chosen in retrieval.json when the retrieve stage ran, else every norm document in full.
 
 After each answer the policy is checked (see feedback.py: a policy at all, `opa check`, the package, the public
 examples); a failure goes back to the model as the next user message. The loop ends with the first passing answer or
@@ -21,9 +22,10 @@ from pydantic import BaseModel, Field
 
 from .. import providers
 from ..feedback import feedback
-from ..files import write_json
+from ..files import read_json, write_json
 from ..packs import read_task
 from ..prompt import as_markdown, build_messages, extract_rego
+from ..retrieval import excerpts
 
 MAX_TURNS = 4
 
@@ -43,7 +45,8 @@ async def generate(inputs, deps) -> Generated:
     request = inputs['request']
     run_dir = deps.run_dir
     task = read_task(run_dir / 'input')
-    messages = build_messages(task)
+    retrieval = run_dir / 'retrieval.json'  # written by the retrieve stage; without it every document goes in full
+    messages = build_messages(task, excerpts(task, read_json(retrieval)) if retrieval.is_file() else None)
     write_json(run_dir / 'prompt.json', messages)
     (run_dir / 'prompt.md').write_text(as_markdown(messages), encoding='utf-8')
     for stale in ('answer.md', 'policy.rego'):  # a repeated step must not leave the previous answer behind

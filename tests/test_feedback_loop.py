@@ -49,7 +49,8 @@ def run(tmp_path, *answers: str):
 
 
 def generated(run_dir) -> dict:
-    return json.loads((run_dir / 'stages' / '02-generate.json').read_text(encoding='utf-8'))['data']
+    record = next((run_dir / 'stages').glob('*-generate.json'))
+    return json.loads(record.read_text(encoding='utf-8'))['data']
 
 
 def test_an_answer_that_fails_opa_check_gets_the_compile_error_as_feedback(tmp_path):
@@ -113,7 +114,7 @@ def test_the_loop_stops_after_four_turns_and_keeps_the_last_policy(tmp_path):
     assert (run_dir / 'policy.rego').read_text(encoding='utf-8') == WRONG
     data = generated(run_dir)
     assert (data['turns'], data['passed'], len(data['feedback'])) == (4, False, 4)
-    assert (run_dir / 'stages' / '03-verify.json').is_file()  # a failed loop still completes the run
+    assert list((run_dir / 'stages').glob('*-verify.json'))  # a failed loop still completes the run
 
 
 def test_each_turn_keeps_its_prompt_answer_and_check_in_the_run_folder(tmp_path):

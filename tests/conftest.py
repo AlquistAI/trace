@@ -16,3 +16,9 @@ def opa_binary() -> Path:
         return opa.binary()
     except opa.OpaMissing as error:
         pytest.skip(str(error))
+
+
+@pytest.fixture(autouse=True)
+def offline_embeddings(monkeypatch):
+    """Retrieval embeds with the offline 'hash' embedder: no test calls an embedding model."""
+    monkeypatch.setenv('TRACE_EMBEDDINGS', 'hash')
