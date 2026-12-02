@@ -9,7 +9,7 @@
 
 PACK is a norm pack folder (e.g. packs/demo_equipment_harbourlight), TASK a task id in it (e.g. t1_loan).
 Without --run-dir a run goes to $TRACE_STORAGE (default ./runs)/<time>-<task>. --dry-run writes the prompt and
-calls no model. The model comes from the environment (.env is read): LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY,
+calls no model (no embedding model either: retrieval is BM25 alone). The model comes from the environment (.env is read): LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY,
 LLM_MODEL; the embeddings for retrieval: TRACE_EMBEDDINGS (a model name, 'hash' or 'none'), EMBED_BASE_URL,
 EMBED_API_KEY, and its budget TRACE_RETRIEVAL_TOKENS. Prints a JSON summary of the stages that ran.
 

@@ -8,6 +8,7 @@ import json
 import shutil
 
 from alquist_trace import cli
+from alquist_trace import retrieval as retrieval_module
 
 from .conftest import DEMO
 from .test_cli_run import prompt_text
@@ -94,3 +95,21 @@ def test_retrieval_runs_on_its_own_after_load(tmp_path):
     assert (run_dir / 'retrieval.json').is_file()
     assert (run_dir / 'stages' / '02-retrieve.json').is_file()
     assert not (run_dir / 'prompt.json').exists()
+
+
+def test_a_dry_run_calls_no_embedding_model_and_says_so(tmp_path, monkeypatch):
+    calls = []
+
+    def remote(texts):
+        calls.append(texts)
+        return [[1.0] for _ in texts]
+
+    monkeypatch.setitem(retrieval_module.EMBEDDERS, 'remote-model', lambda: remote)
+    monkeypatch.setenv('TRACE_EMBEDDINGS', 'remote-model')
+    run_dir = tmp_path / 'run'
+
+    assert cli.main(['run', str(DEMO), 't1_loan', '--run-dir', str(run_dir), '--dry-run']) == 0
+
+    assert calls == []
+    retrieval = json.loads((run_dir / 'retrieval.json').read_text(encoding='utf-8'))
+    assert retrieval['embeddings'] == 'none' and 'dry run' in retrieval['note']

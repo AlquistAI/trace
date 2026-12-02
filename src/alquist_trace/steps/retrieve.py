@@ -1,7 +1,7 @@
 """Stage retrieve: the clauses of the norm documents relevant to the task (see retrieval.py).
 
 RUN_DIR/retrieval.json   the queries, the chunks each ranked, the chunks chosen for the prompt, the documents
-                         included in full, and which embeddings were used
+                         included in full, and which embeddings were used (none in a dry run: BM25 alone)
 """
 
 from __future__ import annotations
@@ -27,11 +27,14 @@ class Retrieved(BaseModel):
 
 async def retrieve(inputs, deps) -> Retrieved:
     task = read_task(deps.run_dir / 'input')
+    dry_run = inputs['request'].dry_run  # a dry run calls no model, an embedding model neither: BM25 alone
     result = search(
         task,
-        embeddings=os.environ.get('TRACE_EMBEDDINGS') or DEFAULT_EMBEDDINGS,
+        embeddings='none' if dry_run else os.environ.get('TRACE_EMBEDDINGS') or DEFAULT_EMBEDDINGS,
         budget_tokens=int(os.environ.get('TRACE_RETRIEVAL_TOKENS') or DEFAULT_BUDGET_TOKENS),
     )
+    if dry_run:
+        result['note'] = 'dry run: no embedding model called, BM25 only'
     write_json(deps.run_dir / 'retrieval.json', result)
     return Retrieved(
         embeddings=result['embeddings'],

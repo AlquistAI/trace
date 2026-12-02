@@ -56,7 +56,7 @@ your model. Runs are kept in the `runs` volume.
 ### From the command line
 
 ```bash
-uv run trace run packs/demo_equipment_harbourlight t1_loan --dry-run   # writes the prompt, calls no model
+uv run trace run packs/demo_equipment_harbourlight t1_loan --dry-run   # writes the prompt, calls no model (nor embeddings)
 LLM_PROVIDER=file LLM_ANSWER_FILE=examples/t1_loan_answer.md \
   uv run trace run packs/demo_equipment_harbourlight t1_loan          # the whole pipeline -> runs/<time>-t1_loan/
 uv run trace eval runs/                                                # solve rate and citation validity
