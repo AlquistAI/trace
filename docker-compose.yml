@@ -1,0 +1,19 @@
+# docker compose up --build  ->  http://localhost:8000
+# The model settings come from .env (see .env.example). Without a .env the app uses the file provider with the
+# example answer for the demo task t1_loan, so it works with no API key.
+services:
+  trace:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-file}
+      LLM_ANSWER_FILE: ${LLM_ANSWER_FILE:-examples/t1_loan_answer.md}
+    volumes:
+      - runs:/data/runs
+
+volumes:
+  runs:

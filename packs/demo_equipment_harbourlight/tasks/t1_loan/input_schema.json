@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "months_employed", "item_value", "days", "manager_approved", "items_held", "today"],
+  "properties": {
+    "contract": {"enum": ["indefinite", "fixed_term"], "description": "the borrower's contract of employment"},
+    "months_employed": {"type": "integer", "minimum": 0, "description": "completed months of employment"},
+    "item_value": {"type": "number", "minimum": 0, "description": "replacement value of the item in EUR"},
+    "days": {"type": "integer", "minimum": 1, "description": "requested length of the loan in calendar days"},
+    "manager_approved": {"type": "boolean", "description": "the line manager has approved the loan"},
+    "items_held": {"type": "integer", "minimum": 0, "description": "items the borrower already holds on loan, not counting this one"},
+    "today": {"type": "string", "format": "date", "description": "the date the loan is requested"}
+  }
+}

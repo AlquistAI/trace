@@ -1,0 +1,16 @@
+# The stages of the pipeline, in run order (see src/alquist_trace/pipeline/config.py for the fields).
+# Each stage reads and writes files of the run folder and returns a typed summary that is recorded in
+# RUN_DIR/stages/NN-<stage>.json.
+stages:
+  load:
+    run: alquist_trace.steps.load.load
+    output: alquist_trace.steps.load.Loaded
+  retrieve:
+    run: alquist_trace.steps.retrieve.retrieve
+    output: alquist_trace.steps.retrieve.Retrieved
+  generate:
+    run: alquist_trace.steps.generate.generate
+    output: alquist_trace.steps.generate.Generated
+  verify:
+    run: alquist_trace.steps.verify.verify
+    output: alquist_trace.steps.verify.Verified

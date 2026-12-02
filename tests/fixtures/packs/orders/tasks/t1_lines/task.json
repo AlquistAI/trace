@@ -1,0 +1,21 @@
+{
+  "id": "t1_lines",
+  "title": "Order line totals",
+  "package": "tiny.orders.lines",
+  "outputs": [
+    {
+      "name": "lines",
+      "type": "set<object>",
+      "fields": {
+        "sku": "string",
+        "total": "number"
+      },
+      "description": "one row per Order Line with its total"
+    },
+    {
+      "name": "ok",
+      "type": "boolean",
+      "description": "true iff the order is acceptable"
+    }
+  ]
+}
