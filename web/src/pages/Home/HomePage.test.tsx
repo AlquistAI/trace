@@ -71,6 +71,7 @@ describe('HomePage', () => {
     renderHome();
 
     const pack = await screen.findByRole('combobox', { name: 'Norm pack' });
+    await screen.findByRole('option', { name: /Travel norms/ }); // the select is there before the packs are
     await userEvent.selectOptions(pack, 'travel');
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('flights');
     await userEvent.selectOptions(pack, 'harbour');
@@ -94,7 +95,7 @@ describe('HomePage', () => {
   it('uploads a norm pack folder and selects it', async () => {
     const posted = serve();
     renderHome();
-    await screen.findByRole('combobox', { name: 'Norm pack' });
+    await screen.findByRole('option', { name: /Travel norms/ }); // the packs are listed before the upload
 
     const file = new File(['{"id": "mine"}'], 'pack.json', { type: 'application/json' });
     Object.defineProperty(file, 'webkitRelativePath', { value: 'mine/pack.json' });

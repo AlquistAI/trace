@@ -3,8 +3,11 @@
  * `onChange` is given (each edit reports the whole text); read only otherwise. A new `policy` from outside (a saved
  * version) replaces the text only when it differs, so saving keeps the cursor and the undo history.
  * Citations are clickable (see citations.ts); a click hands the cited lines to `onCite`.
+ *
+ * The view is made and kept in step in layout effects, so the editor is in the DOM, with the current text and
+ * citations, in the same commit as the rest of the page: never a frame (or a test assertion) without it.
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import styled from 'styled-components';
 import { EditorState } from '@codemirror/state';
@@ -112,7 +115,7 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
   changed.current = onChange;
   const editable = onChange !== undefined;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editor = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -139,16 +142,16 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
     // not on `policy`: the text follows it below without a new view
   }, [editable]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const v = view.current;
     if (v && v.state.doc.toString() !== policy) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
   }, [policy]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (view.current) updateCitations(view.current, { map: citationMap, documents });
   }, [policy, citationMap, documents, editable]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (view.current && reveal) revealLine(view.current, reveal.line);
   }, [reveal]);
 

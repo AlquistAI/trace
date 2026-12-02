@@ -4,7 +4,7 @@
  * (compile, package, public examples). `banner` goes between the toolbar and the editor (the rules with citation
  * warnings); `editor` passes the citation props through to PolicyEditor.
  */
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import styled from 'styled-components';
 import { Download, RefreshCw, Save } from 'lucide-react';
 import { api } from '../../api/client';
@@ -110,10 +110,16 @@ interface Props {
 
 export default function PolicyReview({ run, editable, onUpdate, banner, editor }: Props) {
   const [draft, setDraft] = useState(run.policy);
+  const [shown, setShown] = useState(run.policy);
   const [busy, setBusy] = useState<'save' | 'verify' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  if (shown !== run.policy) {
+    // a saved version, or the policy of a run that just finished: reset the draft in this render, not in an effect
+    // that would run after the commit and could overwrite an edit made in between
+    setShown(run.policy);
+    setDraft(run.policy);
+  }
   const dirty = draft !== run.policy;
-  useEffect(() => setDraft(run.policy), [run.policy]); // a saved version, or the policy of a run that just finished
 
   const act = (kind: 'save' | 'verify', call: () => Promise<RunDetail>) => {
     setBusy(kind);
