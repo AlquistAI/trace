@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alquist_trace.api import create_app
-from alquist_trace.api import jobs as jobs_module
+from alquist_trace.api import runs as runs_module
 
 from .conftest import DEMO
 
@@ -146,11 +146,11 @@ def test_unknown_runs_and_documents_are_not_found(api):
 
 
 def test_runs_left_running_by_a_previous_server_are_marked_interrupted(storage):
-    rid, _ = jobs_module.create_run('left behind', DEMO, 't1_loan', DEMO.name)
-    jobs_module.update_status(rid, state='running')
+    rid, _ = runs_module.create_run('left behind', DEMO, 't1_loan', DEMO.name)
+    runs_module.update_status(rid, state='running')
     with TestClient(create_app()) as api:
         run = api.get(f'/api/runs/{rid}').json()
-    assert run['state'] == 'error' and run['error'] == jobs_module.INTERRUPTED
+    assert run['state'] == 'error' and run['error'] == runs_module.INTERRUPTED
 
 
 def done_run(api):
@@ -227,7 +227,7 @@ def test_a_run_without_a_policy_or_still_going_cannot_be_edited_verified_or_down
     failed = done_run(api)['id']
     assert api.get(f'/api/runs/{failed}/policy.rego').status_code == 404
     assert api.post(f'/api/runs/{failed}/verify').status_code == 409
-    rid, _ = jobs_module.create_run('waiting', DEMO, 't1_loan', DEMO.name)  # queued, never started
+    rid, _ = runs_module.create_run('waiting', DEMO, 't1_loan', DEMO.name)  # queued, never started
     assert api.post(f'/api/runs/{rid}/versions', json={'policy': POLICY}).status_code == 409
     assert api.post(f'/api/runs/{rid}/verify').status_code == 409
     assert api.post('/api/runs/nope/versions', json={'policy': POLICY}).status_code == 404
@@ -262,8 +262,8 @@ def test_a_run_gives_the_citation_map_of_its_policy_rule_by_rule(api, storage, o
 
 def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     stages = ['load', 'retrieve', 'generate', 'verify']
-    rid, path = jobs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
-    jobs_module.update_status(rid, state='running')
+    rid, path = runs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
+    runs_module.update_status(rid, state='running')
     assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'load', 'stages': stages, 'turn': None}
 
     (path / 'stages').mkdir()
@@ -273,5 +273,5 @@ def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     (path / 'turns' / '02').mkdir()
 
     assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'generate', 'stages': stages, 'turn': 2}
-    jobs_module.update_status(rid, state='done')
+    runs_module.update_status(rid, state='done')
     assert api.get(f'/api/runs/{rid}').json()['progress'] is None

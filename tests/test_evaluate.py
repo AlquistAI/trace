@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from alquist_trace import cli
-from alquist_trace.api import jobs
+from alquist_trace.api.runs import save_policy
 
 from .conftest import DEMO
 from .test_citations import CITED
@@ -156,7 +156,7 @@ def test_the_report_shows_solve_rate_and_citation_validity_per_task_and_overall(
 
 def test_citation_validity_is_that_of_the_current_policy_version_after_a_saved_edit(tmp_path, opa_binary, capsys):
     run = make_run(tmp_path / 'run', REFERENCE)  # verified: every rule uncited
-    jobs.save_policy(run, CITED)  # the reviewer's edit, not re-verified
+    save_policy(run, CITED)  # the reviewer's edit, not re-verified
 
     report = evaluate(capsys, run)
 

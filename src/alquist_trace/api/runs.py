@@ -1,4 +1,4 @@
-"""Runs on disk and their background jobs.
+"""Runs on disk, and the pipeline running on them in the background.
 
 Storage ($TRACE_STORAGE, default ./runs), one folder per run, which is also the run folder of the pipeline:
 
@@ -13,7 +13,7 @@ Storage ($TRACE_STORAGE, default ./runs), one folder per run, which is also the 
 
 Life cycle (`state` in status.json):  queued -> running -> done | error
 
-Jobs run in a thread pool of the server process. Nothing survives a restart, so `recover_interrupted` marks runs
+Runs go through the pipeline in a thread pool of the server process. Nothing survives a restart, so `recover_interrupted` marks runs
 left queued or running as error on start-up. Every status.json write goes through one lock and an atomic rename.
 """
 
@@ -38,7 +38,7 @@ ACTIVE: tuple[RunState, ...] = ('queued', 'running')
 INTERRUPTED = 'interrupted by a server restart'
 
 lock = threading.RLock()  # every read-modify-write of status.json
-_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='trace-job')
+_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='trace-run')
 
 
 def now() -> str:
@@ -178,10 +178,10 @@ def verification(path: Path) -> dict:
 
 def start(rid: str, config: Config | None = None) -> None:
     """Run the pipeline (`config`, default config/pipeline.yaml) on the run in the background; the run goes to done (or error)."""
-    _executor.submit(_job, rid, config)
+    _executor.submit(_run_pipeline, rid, config)
 
 
-def _job(rid: str, config: Config | None) -> None:
+def _run_pipeline(rid: str, config: Config | None) -> None:
     try:
         update_status(rid, state='running')
         status = read_status(rid)

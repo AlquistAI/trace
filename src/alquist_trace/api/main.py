@@ -2,7 +2,7 @@
 
   uv run uvicorn alquist_trace.api:app --port 8000      # interactive docs at /docs, schema at /openapi.json
 
-Runs live on disk (jobs.py). When the built client exists (web/dist, or $TRACE_WEB_DIST), it is served from the
+Runs live on disk (runs.py). When the built client exists (web/dist, or $TRACE_WEB_DIST), it is served from the
 same origin; in development Vite serves the client and proxies /api here.
 """
 
@@ -23,14 +23,14 @@ from ..env import load_env
 from ..files import current_version
 from ..packs import PackError, task_ids, task_meta
 from ..pipeline import Config, load_config
-from . import catalogue, jobs
+from . import catalogue, runs
 
 
 class Run(BaseModel):
     id: str
     name: str
     created: str
-    state: jobs.RunState
+    state: runs.RunState
     state_since: str
     error: str | None = None
     warnings: list[str] = []
@@ -119,7 +119,7 @@ class RunDetail(Run):
 
 def found(rid: str) -> Path:
     try:
-        return jobs.run_dir(rid)
+        return runs.run_dir(rid)
     except KeyError:
         raise HTTPException(404, f'run not found: {rid}') from None
 
@@ -127,8 +127,8 @@ def found(rid: str) -> Path:
 def finished_run(rid: str) -> tuple[Path, dict]:
     """Folder and status of a run that is no longer going: 404 unknown, 409 queued or running."""
     path = found(rid)
-    status = jobs.read_status(rid)
-    if status['state'] in jobs.ACTIVE:
+    status = runs.read_status(rid)
+    if status['state'] in runs.ACTIVE:
         raise HTTPException(409, f'run {rid} is still {status["state"]}')
     return path, status
 
@@ -137,11 +137,11 @@ def detail(status: dict, path: Path, stages: list[str] | None = None) -> RunDeta
     """The run as the client sees it; `stages`, the stages of the pipeline, for the progress of a running run."""
     return RunDetail(
         **status,
-        progress=jobs.progress(path, status, stages or []),
-        documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
-        policy=jobs.policy(path),
+        progress=runs.progress(path, status, stages or []),
+        documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in runs.documents(path)],
+        policy=runs.policy(path),
         version=current_version(path),
-        verification=jobs.verification(path),
+        verification=runs.verification(path),
     )
 
 
@@ -155,7 +155,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         load_env()
-        jobs.recover_interrupted()
+        runs.recover_interrupted()
         yield
 
     app = FastAPI(title='Alquist Trace', lifespan=lifespan)
@@ -184,7 +184,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get('/api/runs')
     def list_runs() -> list[Run]:
         """All runs, newest first."""
-        return [Run(**s) for s in jobs.list_runs()]
+        return [Run(**s) for s in runs.list_runs()]
 
     @app.post('/api/runs')
     def create_run(body: StartRun) -> Run:
@@ -196,17 +196,17 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(404, f'norm pack not found: {body.pack}') from None
         title = (body.name or '').strip() or (body.task in task_ids(pack) and task_meta(pack, body.task).get('title')) or body.task
         try:
-            rid, _ = jobs.create_run(title, pack, body.task, body.pack)
+            rid, _ = runs.create_run(title, pack, body.task, body.pack)
         except PackError as error:
             raise HTTPException(422, str(error)) from None
-        jobs.start(rid, config)
-        return Run(**jobs.read_status(rid))
+        runs.start(rid, config)
+        return Run(**runs.read_status(rid))
 
     @app.get('/api/runs/{rid}')
     def get_run(rid: str) -> RunDetail:
         """A run: its status (polled by the client while it runs), norm documents, current policy and verification results."""
         try:
-            status = jobs.read_status(rid)
+            status = runs.read_status(rid)
         except KeyError:
             raise HTTPException(404, f'run not found: {rid}') from None
         return detail(status, found(rid), stages)
@@ -217,14 +217,14 @@ def create_app(config: Config | None = None) -> FastAPI:
         results stay those of the version they were made for until POST /api/runs/{id}/verify. 409 while the run is
         still going."""
         path, status = finished_run(rid)
-        jobs.save_policy(path, body.policy)
+        runs.save_policy(path, body.policy)
         return detail(status, path)
 
     @app.get('/api/runs/{rid}/documents/{name}', response_class=PlainTextResponse)
     def get_document(rid: str, name: str):
         """Text of a norm document: the lines citations point to (1-based)."""
         try:
-            path = jobs.document(found(rid), name)
+            path = runs.document(found(rid), name)
         except KeyError:
             raise HTTPException(404, f'no document {name}') from None
         return PlainTextResponse(path.read_text(encoding='utf-8'), media_type='text/plain; charset=utf-8')
@@ -235,7 +235,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         409 while the run is still going or when it has no policy."""
         path, status = finished_run(rid)
         try:
-            jobs.reverify(path)
+            runs.reverify(path)
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
         return detail(status, path)
@@ -243,10 +243,10 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get('/api/runs/{rid}/policy.rego', response_class=PlainTextResponse)
     def download_policy(rid: str):
         """The current policy version as a file to save, named after the task. 404 while there is no policy."""
-        text = jobs.policy(found(rid))
+        text = runs.policy(found(rid))
         if text is None:
             raise HTTPException(404, f'run {rid} has no policy')
-        name = f'{jobs.read_status(rid).get("task") or "policy"}.rego'
+        name = f'{runs.read_status(rid).get("task") or "policy"}.rego'
         return PlainTextResponse(text, media_type='text/plain; charset=utf-8', headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
     dist = web_dist()
