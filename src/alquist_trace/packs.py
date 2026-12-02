@@ -1,4 +1,4 @@
-"""Norm packs and tasks in the NormRego format, and their copy in a run folder.
+"""Norm packs and tasks, and their copy in a run folder.
 
   <pack>/
     pack.json                 {id, organisation, title, summary, docs: [file names in reading order], ...}

@@ -1,7 +1,7 @@
 """The norm packs a run can start from: the bundled ones and the ones uploaded through the API.
 
   bundled    $TRACE_PACKS, default <repo>/packs                 read only
-  uploaded   $TRACE_STORAGE/packs/<pack id>/                    one folder per upload, in the NormRego layout
+  uploaded   $TRACE_STORAGE/packs/<pack id>/                    one folder per upload, in the norm pack layout
 
 A pack is addressed by its id (pack.json `id`, else its folder name). Uploaded packs keep their hidden task files
 (reference policies, hidden tests) on disk for evaluation; the load stage never copies them into a run.

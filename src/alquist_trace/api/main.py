@@ -173,7 +173,7 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.post('/api/packs')
     def upload_pack(files: Annotated[list[UploadFile], File(description='The files of a pack folder, named by their path in it.')]) -> Pack:
-        """Upload a norm pack in the NormRego layout (pack.json, docs/, tasks/<task>/). 422 when it is not a pack,
+        """Upload a norm pack (pack.json, docs/, tasks/<task>/). 422 when it is not a pack,
         409 when a pack with its id exists already."""
         try:
             return Pack(**catalogue.save_upload([(f.filename or '', f.file) for f in files]))

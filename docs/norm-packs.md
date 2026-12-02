@@ -1,8 +1,8 @@
 # Writing your own norm pack
 
 A **norm pack** is a folder with the norm documents of one organisation and one **task** per decision they govern.
-The format is the NormRego benchmark's, so its packs work as they are. The bundled
-[`packs/demo_equipment_harbourlight`](../packs/demo_equipment_harbourlight) is a complete example to copy.
+The bundled [`packs/demo_equipment_harbourlight`](../packs/demo_equipment_harbourlight) is a complete example to
+copy.
 
 **Who writes what**
 
