@@ -21,6 +21,15 @@ def test_the_demo_pack_is_bundled():
     assert any(t.parts[-3] == 'demo_equipment_harbourlight' for t in TASKS)
 
 
+def test_the_demo_pack_has_two_tasks_and_a_glossary():
+    demo = [t.name for t in TASKS if t.parts[-3] == 'demo_equipment_harbourlight']
+    docs = json.loads((PACKS / 'demo_equipment_harbourlight' / 'pack.json').read_text(encoding='utf-8'))['docs']
+
+    assert len(demo) == 2
+    assert 2 <= len(docs) <= 3
+    assert any('definitions' in d or 'glossary' in d for d in docs)
+
+
 @pytest.mark.parametrize('task', TASKS, ids=lambda t: f'{t.parts[-3]}.{t.name}')
 def test_the_reference_policy_passes_every_hidden_test(task, opa_binary):
     package = json.loads((task / 'task.json').read_text(encoding='utf-8'))['package']

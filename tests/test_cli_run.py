@@ -11,7 +11,7 @@ import pytest
 from alquist_trace import cli, opa, providers
 from alquist_trace.providers import Reply
 
-from .conftest import DEMO
+from .conftest import DEMO, REPO
 
 TASK = DEMO / 'tasks' / 't1_loan'
 POLICY = (TASK / 'reference.rego').read_text(encoding='utf-8')
@@ -102,6 +102,17 @@ def test_the_prompt_numbers_the_lines_of_every_norm_document_and_states_the_task
     assert '`violations`' in prompt  # the output contract
 
 
+def test_the_prompt_contains_the_rego_reference_card(tmp_path):
+    run_dir = tmp_path / 'run'
+    cli.main(['run', str(DEMO), 't2_return', '--run-dir', str(run_dir), '--dry-run'])
+
+    prompt = prompt_text(run_dir)
+    card = (REPO / 'src' / 'alquist_trace' / 'rego_reference.md').read_text(encoding='utf-8').strip()
+    assert card.startswith('# Rego v1 reference card')
+    assert card in prompt
+    assert prompt.index('# Rego v1 reference card') < prompt.index('# Output contract')
+
+
 def test_a_dry_run_writes_the_prompt_and_calls_no_model(tmp_path, monkeypatch):
     monkeypatch.setenv('LLM_PROVIDER', 'none')
     run_dir = tmp_path / 'run'
@@ -122,7 +133,7 @@ def test_single_steps_run_on_their_own(tmp_path):
 
     assert cli.main(['generate', str(run_dir)]) == 0
     assert (run_dir / 'policy.rego').read_text(encoding='utf-8') == POLICY
-    assert (run_dir / 'stages' / '02-generate.json').is_file()
+    assert (run_dir / 'stages' / '03-generate.json').is_file()
 
 
 def test_an_answer_without_a_policy_leaves_no_policy_file(tmp_path, monkeypatch):
@@ -137,7 +148,7 @@ def test_an_answer_without_a_policy_leaves_no_policy_file(tmp_path, monkeypatch)
 
     assert (run_dir / 'answer.md').read_text(encoding='utf-8') == 'I would need more information.'
     assert not (run_dir / 'policy.rego').exists()
-    record = json.loads((run_dir / 'stages' / '02-generate.json').read_text(encoding='utf-8'))
+    record = json.loads((run_dir / 'stages' / '03-generate.json').read_text(encoding='utf-8'))
     assert record['data']['has_policy'] is False
 
 

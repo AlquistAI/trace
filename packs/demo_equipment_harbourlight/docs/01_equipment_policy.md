@@ -26,3 +26,16 @@ requested.
 3.1 Equipment shall be returned to the equipment desk in the condition in which it was issued.
 
 3.2 Damage shall be reported to the equipment desk within two working days of its discovery.
+
+## 4. Late returns
+
+4.1 Equipment shall be returned no later than the Due date of the loan. A return after the Due date is a late
+return.
+
+4.2 A late return is charged a fee of 10 EUR for each calendar day after the Due date, except that the first
+such day is not charged.
+
+4.3 For High-Value Equipment the daily fee in 4.2 is 25 EUR. Whether an item is High-Value Equipment is decided
+as at the date the loan was requested.
+
+4.4 The total fee for one late return shall not exceed the Replacement value of the item.

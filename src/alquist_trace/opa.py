@@ -31,6 +31,25 @@ def binary() -> Path:
     raise OpaMissing('OPA not found: run scripts/fetch_opa.sh, put opa on PATH or set OPA_BIN')
 
 
+def check(policy: str) -> str:
+    """'' when `policy` compiles (OPA v1 syntax), else OPA's message with the temporary path left out."""
+    with tempfile.TemporaryDirectory(prefix='trace-opa-') as tmp:
+        path = Path(tmp) / 'policy.rego'
+        path.write_text(policy, encoding='utf-8')
+        done = subprocess.run([str(binary()), 'check', str(path)], capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode == 0:
+        return ''
+    return (done.stderr or done.stdout).strip().replace(tmp + '/', '')
+
+
+def package_of(policy: str) -> str | None:
+    """The package `policy` declares, or None."""
+    for line in policy.splitlines():
+        if line.strip().startswith('package '):
+            return line.split()[1]
+    return None
+
+
 def evaluate(policy: str, package: str, input: dict) -> dict:
     """The values of the rules of `package` in `policy` for `input` (a set comes back as a list)."""
     with tempfile.TemporaryDirectory(prefix='trace-opa-') as tmp:

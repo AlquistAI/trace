@@ -12,3 +12,7 @@ employment. An Employee on a fixed-term contract is never a Permanent Employee.
 **High-Value Equipment** means an item of Equipment whose replacement value is 2,000 EUR or more.
 
 **Replacement value** means the value recorded for the item in the equipment register, in EUR.
+
+**Working day** means Monday to Friday, except the studio holidays published by the Operations Board.
+
+**Due date** means the last calendar day of a loan, recorded by the equipment desk when the item is issued.

@@ -6,7 +6,8 @@ import pytest
 
 from alquist_trace import opa
 
-PACKS = Path(__file__).resolve().parents[1] / 'packs'
+REPO = Path(__file__).resolve().parents[1]
+PACKS = REPO / 'packs'
 DEMO = PACKS / 'demo_equipment_harbourlight'
 
 
@@ -16,3 +17,9 @@ def opa_binary() -> Path:
         return opa.binary()
     except opa.OpaMissing as error:
         pytest.skip(str(error))
+
+
+@pytest.fixture(autouse=True)
+def offline_embeddings(monkeypatch):
+    """Retrieval embeds with the offline 'hash' embedder: no test calls an embedding model."""
+    monkeypatch.setenv('TRACE_EMBEDDINGS', 'hash')

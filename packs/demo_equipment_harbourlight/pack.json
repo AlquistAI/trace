@@ -2,7 +2,7 @@
   "id": "demo_equipment_harbourlight",
   "domain": "operations",
   "organisation": "Harbourlight Studios (fictional)",
-  "title": "Equipment loan norms",
-  "summary": "The equipment loan policy, the definitions it relies on, and a memo that later lowers the high-value threshold.",
+  "title": "Equipment loan and return norms",
+  "summary": "The equipment loan policy with its rules on loans, returns and late fees, the definitions it relies on, and a memo that later lowers the high-value threshold.",
   "docs": ["01_equipment_policy.md", "02_definitions.md", "03_memo_2026_05.md"]
 }

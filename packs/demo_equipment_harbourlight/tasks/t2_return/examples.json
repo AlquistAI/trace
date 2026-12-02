@@ -1,0 +1,6 @@
+[
+  {"input": {"requested": "2026-03-02", "due": "2026-03-16", "returned": "2026-03-16", "item_value": 800, "damaged": false, "damage_report_working_days": 0},
+   "expected": {"fee": 0, "violations": []}},
+  {"input": {"requested": "2026-03-02", "due": "2026-03-16", "returned": "2026-03-20", "item_value": 800, "damaged": false, "damage_report_working_days": 0},
+   "expected": {"fee": 30, "violations": ["4.1"]}}
+]
