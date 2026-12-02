@@ -40,7 +40,7 @@ const RUN = {
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
-type Served = { state: string; policy: string | null; error?: string; verification?: unknown };
+type Served = { state: string; policy: string | null; error?: string; verification?: unknown; progress?: unknown };
 
 /** A backend whose run R1 answers each poll with the next of `states` (the last one repeats). */
 function serve(states: Served[]) {
@@ -108,6 +108,20 @@ describe('RunPage', () => {
     fireEvent.keyDown(divider, { key: 'ArrowLeft' });
 
     expect(Number(divider.getAttribute('aria-valuenow'))).toBeLessThan(before);
+  });
+
+  it('shows the stage a running run is in and the model turn while it generates', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const stages = ['load', 'retrieve', 'generate', 'verify'];
+    serve([
+      { state: 'running', policy: null, progress: { stage: 'retrieve', stages, turn: null } },
+      { state: 'running', policy: null, progress: { stage: 'generate', stages, turn: 2 } },
+    ]);
+    renderRun();
+
+    expect(await screen.findByText('Stage 2 of 4: retrieve')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(await screen.findByText('Stage 3 of 4: generate, model turn 2')).toBeInTheDocument();
   });
 
   it('says why a run failed and still shows its norm documents', async () => {

@@ -151,6 +151,18 @@ def reverify(path: Path) -> None:
         verify_policy(path)
 
 
+def progress(path: Path, status: dict, stages: list[str]) -> dict | None:
+    """Where a running run is, from the files its stages left so far: `stage`, the stage going on (the first of
+    `stages`, in run order, without a record in stages/); `stages`, all of them; `turn`, the number of the model turn
+    while the generate stage goes on. None when the run is not running."""
+    if status.get('state') != 'running':
+        return None
+    recorded = {p.stem.split('-', 1)[-1] for p in (path / 'stages').glob('*.json')}
+    stage = next((s for s in stages if s not in recorded), None)
+    turn = len([p for p in (path / 'turns').glob('*') if p.is_dir()]) if stage == 'generate' else 0
+    return {'stage': stage, 'stages': stages, 'turn': turn or None}
+
+
 def verification(path: Path) -> dict:
     """The verification results of a run: `check`, the check of the policy ({passed, feedback}: check.json after a
     re-verify, else the check of the last turn's answer, turns/NN/check.json); `citations`, the citation map

@@ -1,7 +1,7 @@
 /**
- * One run ("/runs/:id"): its status while the pipeline runs, then the policy in an editor on the left (to edit, save,
- * re-verify and download once the run is over) and the norm documents with line numbers on the right, with a
- * resizable divider between them.
+ * One run ("/runs/:id"): its status while the pipeline runs (the stage, and the model turn while it generates), then
+ * the policy in an editor on the left (to edit, save, re-verify and download once the run is over) and the norm
+ * documents with line numbers on the right, with a resizable divider between them.
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,7 +17,7 @@ import CitationWarnings from '../../components/Policy/CitationWarnings';
 import PolicyReview from '../../components/Policy/PolicyReview';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
-import { isActive, POLL_MS, STATE_LABEL, STATE_TONE } from '../state';
+import { isActive, POLL_MS, progressLabel, STATE_LABEL, STATE_TONE } from '../state';
 
 const Bar = styled.div`
   display: flex;
@@ -32,6 +32,11 @@ const Bar = styled.div`
     font-family: ${({ theme }) => theme.fonts.display};
     font-size: 16px;
   }
+`;
+
+const Progress = styled.span`
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.mutedText};
 `;
 
 const Problem = styled.div`
@@ -129,6 +134,7 @@ export default function RunPage() {
         <h1>{run.name}</h1>
         <Badge tone={STATE_TONE[run.state]}>{STATE_LABEL[run.state]}</Badge>
         {isActive(run.state) && <Spinner $size={16} />}
+        {progressLabel(run.progress) && <Progress>{progressLabel(run.progress)}</Progress>}
       </Bar>
       {run.error && <Problem role="alert">{run.error}</Problem>}
       {run.warnings.map((w) => (

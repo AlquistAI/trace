@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..env import load_env
 from ..files import current_version
 from ..packs import PackError, task_ids, task_meta
-from ..pipeline import Config
+from ..pipeline import Config, load_config
 from . import catalogue, jobs
 
 REPO = Path(__file__).resolve().parents[3]
@@ -103,11 +103,18 @@ class Verification(BaseModel):
     version: int | None = Field(default=None, description='The policy version these results are for; null before any.')
 
 
+class Progress(BaseModel):
+    stage: str | None = Field(description='The stage going on; null between the last stage and the end of the run.')
+    stages: list[str] = Field(description='The stages of the pipeline in run order.')
+    turn: int | None = Field(default=None, description='The model turn going on (1-based) while the stage is generate.')
+
+
 class RunDetail(Run):
     documents: list[Document] = Field(description='The norm documents in reading order; their text: GET /api/runs/{id}/documents/{name}.')
     policy: str | None = Field(description='The current policy; null while there is none.')
     version: int | None = Field(description='The number of the current policy version (1: as generated); null without a policy.')
     verification: Verification = Field(description='The verification results of the current policy.')
+    progress: Progress | None = Field(default=None, description='Where the run is while it is running; null otherwise.')
 
 
 def found(rid: str) -> Path:
@@ -126,9 +133,11 @@ def finished_run(rid: str) -> tuple[Path, dict]:
     return path, status
 
 
-def detail(status: dict, path: Path) -> RunDetail:
+def detail(status: dict, path: Path, stages: list[str] | None = None) -> RunDetail:
+    """The run as the client sees it; `stages`, the stages of the pipeline, for the progress of a running run."""
     return RunDetail(
         **status,
+        progress=jobs.progress(path, status, stages or []),
         documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
         policy=jobs.policy(path),
         version=current_version(path),
@@ -150,6 +159,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         yield
 
     app = FastAPI(title='Alquist Trace', lifespan=lifespan)
+    stages = list((config or load_config()).stages)
 
     @app.get('/api/health')
     def health() -> dict:
@@ -199,7 +209,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             status = jobs.read_status(rid)
         except KeyError:
             raise HTTPException(404, f'run not found: {rid}') from None
-        return detail(status, found(rid))
+        return detail(status, found(rid), stages)
 
     @app.post('/api/runs/{rid}/versions')
     def save_version(rid: str, body: Edit) -> RunDetail:

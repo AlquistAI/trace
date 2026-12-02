@@ -258,3 +258,20 @@ def test_a_run_gives_the_citation_map_of_its_policy_rule_by_rule(api, storage, o
     assert (invalid['cited_from'], invalid['cited_to'], invalid['status']) == (90, 91, 'invalid') and invalid['reason']
     schemas = api.get('/openapi.json').json()['components']['schemas']
     assert schemas['Citation']['properties']['status']['enum'] == ['valid', 'repaired', 'invalid']  # typed for clients
+
+
+def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
+    stages = ['load', 'retrieve', 'generate', 'verify']
+    rid, path = jobs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
+    jobs_module.update_status(rid, state='running')
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'load', 'stages': stages, 'turn': None}
+
+    (path / 'stages').mkdir()
+    for record in ('01-load.json', '02-retrieve.json'):  # what the stages that finished leave behind
+        (path / 'stages' / record).write_text('{}', encoding='utf-8')
+    (path / 'turns' / '01').mkdir(parents=True)
+    (path / 'turns' / '02').mkdir()
+
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'generate', 'stages': stages, 'turn': 2}
+    jobs_module.update_status(rid, state='done')
+    assert api.get(f'/api/runs/{rid}').json()['progress'] is None

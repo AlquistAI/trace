@@ -57,6 +57,13 @@ export interface Verification {
   version: number | null;
 }
 
+/** Where a running run is: the stage going on (null between the last stage and the end), and the model turn while it generates. */
+export interface Progress {
+  stage: string | null;
+  stages: string[];
+  turn: number | null;
+}
+
 /** A run with what the review page shows: its norm documents, current policy and verification results. */
 export interface RunDetail extends Run {
   documents: DocumentInfo[];
@@ -64,6 +71,8 @@ export interface RunDetail extends Run {
   /** The number of the current policy version (1: as generated); null without a policy. */
   version: number | null;
   verification: Verification;
+  /** Null unless the run is running. */
+  progress: Progress | null;
 }
 
 export interface TaskInfo {
