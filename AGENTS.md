@@ -4,20 +4,14 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
 
 ## Layout
 
-- `src/alquist_trace/`: the Python package. `pipeline/` runs the stages of `config/pipeline.yaml` as a graph on a run
-  folder; `steps/` are the stages (load, retrieve, generate, verify); `packs.py` reads norm packs in the NormRego
-  format; `retrieval.py` is the hybrid search over the norm documents; `prompt.py` builds the prompt, which includes
-  the Rego v1 reference card `rego_reference.md`; `opa.py` runs OPA (check, evaluate, a batch of cases);
-  `evaluate.py` scores runs on the hidden tests of their pack (`trace eval`) with `check_cases`, the one check of a
-  policy on cases, which `feedback.py` uses on the public examples between turns and the verify stage after them;
-  `providers/` are the LLM providers;
-  `citations/` is the quote matcher and the citation check of a policy;
-  `api/` is the FastAPI backend; `cli.py` is the `trace` command.
+- `src/alquist_trace/`: the Python package; `steps/` are the pipeline stages of `config/pipeline.yaml`
+  (load, retrieve, generate, verify), `api/` the FastAPI backend, `cli.py` the `trace` command.
+- `evaluate.check_cases` is the one check of a policy on cases: the feedback loop, the verify stage and `trace eval`
+  all go through it.
 - `packs/`: bundled norm packs (fictional). Hidden files of a task (`reference.rego`, `tests.json`) never reach a run.
-- `tests/`: pytest, no network. `web/`: React + Vite review app, Vitest tests next to the components.
-- `examples/t1_loan_answer.md`: the answer the README quick start feeds through `LLM_PROVIDER=file` (no API key);
-  `tests/test_docs.py` keeps it, `docker-compose.yml` and the README's configuration reference (every environment
-  variable the code reads, also in `.env.example`) in step with the code.
+- `tests/test_docs.py` keeps the README configuration reference, `.env.example`, `docker-compose.yml` and
+  `examples/t1_loan_answer.md` in step with the code.
+- Review rules: `CODING_STANDARDS.md`.
 
 ## Commands
 
