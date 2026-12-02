@@ -1,0 +1,9 @@
+.git
+.env
+.venv
+.tools
+.scratch
+runs
+**/__pycache__
+web/node_modules
+web/dist

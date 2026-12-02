@@ -14,6 +14,9 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
   `api/` is the FastAPI backend; `cli.py` is the `trace` command.
 - `packs/`: bundled norm packs (fictional). Hidden files of a task (`reference.rego`, `tests.json`) never reach a run.
 - `tests/`: pytest, no network. `web/`: React + Vite review app, Vitest tests next to the components.
+- `examples/t1_loan_answer.md`: the answer the README quick start feeds through `LLM_PROVIDER=file` (no API key);
+  `tests/test_docs.py` keeps it, `docker-compose.yml` and the README's configuration reference (every environment
+  variable the code reads, also in `.env.example`) in step with the code.
 
 ## Commands
 
@@ -23,6 +26,7 @@ uv run trace run packs/demo_equipment_harbourlight t1_loan --dry-run   # a run; 
 uv run --extra api python -m pytest        # Python tests
 uv run ruff check src tests && uv run ruff format --check src tests
 cd web && pnpm test && pnpm exec tsc -b    # web tests and type check
+docker compose up --build                  # the whole app on :8000 (built web + API + OPA)
 ```
 
 ## Agent skills
