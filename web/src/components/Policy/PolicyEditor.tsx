@@ -1,11 +1,14 @@
 /**
- * The policy of a run in a CodeMirror 6 editor with Rego highlighting and line numbers. Read only for now.
+ * The policy of a run in a CodeMirror 6 editor with Rego highlighting, line numbers and undo history. Editable when
+ * `onChange` is given (each edit reports the whole text); read only otherwise. A new `policy` from outside (a saved
+ * version) replaces the text only when it differs, so saving keeps the cursor and the undo history.
  * Citations are clickable (see citations.ts); a click hands the cited lines to `onCite`.
  */
 import { useEffect, useRef } from 'react';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import styled from 'styled-components';
 import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
 import type { CitationMap, DocumentInfo } from '../../api/types';
@@ -88,6 +91,8 @@ const Host = styled.div`
 
 interface Props {
   policy: string;
+  /** Makes the policy editable; called with the whole text after each edit. */
+  onChange?: (text: string) => void;
   /** The citation map of the last verification and the norm documents, to check the citations against. */
   citationMap?: CitationMap | null;
   documents?: DocumentInfo[];
@@ -98,11 +103,14 @@ interface Props {
 
 const NO_DOCUMENTS: DocumentInfo[] = [];
 
-export default function PolicyEditor({ policy, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null }: Props) {
+export default function PolicyEditor({ policy, onChange, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onCiteRef = useRef(onCite);
   onCiteRef.current = onCite;
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const editable = onChange !== undefined;
 
   useEffect(() => {
     const editor = new EditorView({
@@ -111,11 +119,15 @@ export default function PolicyEditor({ policy, citationMap = null, documents = N
         doc: policy,
         extensions: [
           lineNumbers(),
+          history(),
+          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           rego,
           syntaxHighlighting(classHighlighter),
-          EditorState.readOnly.of(true),
+          EditorState.readOnly.of(!editable),
+          EditorView.editable.of(editable),
           EditorView.lineWrapping,
           citations((c) => onCiteRef.current?.(c)),
+          EditorView.updateListener.of((u) => u.docChanged && changed.current?.(u.state.doc.toString())),
         ],
       }),
     });
@@ -124,11 +136,17 @@ export default function PolicyEditor({ policy, citationMap = null, documents = N
       view.current = null;
       editor.destroy();
     };
+    // not on `policy`: the text follows it below without a new view
+  }, [editable]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (v && v.state.doc.toString() !== policy) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
   }, [policy]);
 
   useEffect(() => {
     if (view.current) updateCitations(view.current, { map: citationMap, documents });
-  }, [policy, citationMap, documents]);
+  }, [policy, citationMap, documents, editable]);
 
   useEffect(() => {
     if (view.current && reveal) revealLine(view.current, reveal.line);

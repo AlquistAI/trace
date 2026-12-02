@@ -9,6 +9,8 @@ An invalid citation is a warning, never a failed run.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import BaseModel, Field
 
 from ..citations.rego import citation_map
@@ -27,7 +29,11 @@ class Verified(BaseModel):
 
 
 async def verify(inputs, deps) -> Verified:
-    run_dir = deps.run_dir
+    return verify_policy(deps.run_dir)
+
+
+def verify_policy(run_dir: Path) -> Verified:
+    """Check the citations of the run's current policy.rego, write citations.json and sum it up."""
     policy_file = run_dir / 'policy.rego'
     (run_dir / 'citations.json').unlink(missing_ok=True)
     if not policy_file.is_file():
@@ -44,10 +50,15 @@ async def verify(inputs, deps) -> Verified:
         valid=count('valid'),
         repaired=count('repaired'),
         invalid=count('invalid'),
-        warnings=[
-            f'line {r["line"]} {r["head"]}: [[{c["document"]}:{c["cited_from"]}-{c["cited_to"]}]] {c["reason"]}'
-            for r in rules
-            for c in r['citations']
-            if c['status'] == 'invalid'
-        ],
+        warnings=warnings(rules),
     )
+
+
+def warnings(rules: list[dict]) -> list[str]:
+    """One line per invalid citation of a citation map, in policy order."""
+    return [
+        f'line {r["line"]} {r["head"]}: [[{c["document"]}:{c["cited_from"]}-{c["cited_to"]}]] {c["reason"]}'
+        for r in rules
+        for c in r['citations']
+        if c['status'] == 'invalid'
+    ]

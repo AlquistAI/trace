@@ -153,10 +153,91 @@ def test_runs_left_running_by_a_previous_server_are_marked_interrupted(storage):
     assert run['state'] == 'error' and run['error'] == jobs_module.INTERRUPTED
 
 
+def done_run(api):
+    return finished(api, api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'}).json()['id'])
+
+
+def test_a_saved_edit_is_a_new_version_and_the_current_policy_from_then_on(api, opa_binary):
+    run = done_run(api)
+    assert run['version'] == 1  # the generated policy
+    edited = POLICY.replace('else := 2000', 'else := 2500')
+
+    saved = api.post(f'/api/runs/{run["id"]}/versions', json={'policy': edited})
+
+    assert saved.status_code == 200
+    assert (saved.json()['version'], saved.json()['policy']) == (2, edited)
+    again = api.get(f'/api/runs/{run["id"]}').json()  # what a reload of the page reads
+    assert (again['version'], again['policy']) == (2, edited)
+    third = api.post(f'/api/runs/{run["id"]}/versions', json={'policy': POLICY}).json()
+    assert (third['version'], third['policy']) == (3, POLICY)
+
+
+def test_re_verify_checks_the_latest_version_and_reports_failing_examples_and_citation_warnings(api, opa_binary):
+    run = done_run(api)
+    edited = POLICY.replace('else := 2000', 'else := 3000').replace(
+        'violations contains "2.1" if input.days > max_days',
+        '# [[01_equipment_policy.md:15-15]] "A loan of Equipment shall not exceed 14 calendar days."\n'
+        'violations contains "2.1" if input.days > max_days\n\n'
+        '# [[01_equipment_policy.md:19-19]] "Loans are free of charge on weekends."\n'
+        'free_weekend if input.weekend',
+    )
+    api.post(f'/api/runs/{run["id"]}/versions', json={'policy': edited})
+    assert api.get(f'/api/runs/{run["id"]}').json()['verification']['version'] == 1  # still the generated policy's results
+
+    verified = api.post(f'/api/runs/{run["id"]}/verify')
+
+    assert verified.status_code == 200
+    verification = verified.json()['verification']
+    assert verification['version'] == 2
+    assert verification['check']['passed'] is False
+    assert '- Example 2: violations: got [], expected ["2.3"]' in verification['check']['feedback']
+    statuses = {r['head']: [c['status'] for c in r['citations']] for r in verification['citations']['rules']}
+    assert statuses['violations contains "2.1" if input.days > max_days'] == ['valid'] and statuses['free_weekend if input.weekend'] == ['invalid']
+    assert len(verification['warnings']) == 1 and 'free_weekend' in verification['warnings'][0]
+    assert api.get(f'/api/runs/{run["id"]}').json()['verification'] == verification  # kept for a reload
+
+
+def test_re_verify_reports_a_compile_error_and_a_passing_edit_clears_it(api, opa_binary):
+    run = done_run(api)
+    api.post(f'/api/runs/{run["id"]}/versions', json={'policy': POLICY.replace('allow if count(violations) == 0', 'allow if {')})
+
+    broken = api.post(f'/api/runs/{run["id"]}/verify').json()['verification']
+    assert broken['check']['passed'] is False and 'rego_parse_error' in broken['check']['feedback']
+    assert broken['warnings'] == []
+
+    api.post(f'/api/runs/{run["id"]}/versions', json={'policy': POLICY})
+    fixed = api.post(f'/api/runs/{run["id"]}/verify').json()['verification']
+    assert (fixed['version'], fixed['check']) == (3, {'passed': True, 'feedback': None})
+
+
+def test_download_returns_the_latest_policy_version_as_a_rego_file(api, opa_binary):
+    run = done_run(api)
+    assert api.get(f'/api/runs/{run["id"]}/policy.rego').text == POLICY
+    edited = POLICY + '\n# reviewed\n'
+    api.post(f'/api/runs/{run["id"]}/versions', json={'policy': edited})
+
+    download = api.get(f'/api/runs/{run["id"]}/policy.rego')
+
+    assert download.status_code == 200 and download.text == edited
+    assert 'attachment' in download.headers['content-disposition'] and 't1_loan.rego' in download.headers['content-disposition']
+
+
+def test_a_run_without_a_policy_or_still_going_cannot_be_edited_verified_or_downloaded(api, monkeypatch, tmp_path):
+    monkeypatch.setenv('LLM_ANSWER_FILE', str(tmp_path / 'missing.md'))
+    failed = done_run(api)['id']
+    assert api.get(f'/api/runs/{failed}/policy.rego').status_code == 404
+    assert api.post(f'/api/runs/{failed}/verify').status_code == 409
+    rid, _ = jobs_module.create_run('waiting', DEMO, 't1_loan', DEMO.name)  # queued, never started
+    assert api.post(f'/api/runs/{rid}/versions', json={'policy': POLICY}).status_code == 409
+    assert api.post(f'/api/runs/{rid}/verify').status_code == 409
+    assert api.post('/api/runs/nope/versions', json={'policy': POLICY}).status_code == 404
+
+
 def test_the_api_is_described_by_its_openapi_schema(api):
     assert api.get('/api/health').json() == {'ok': True}
     paths = api.get('/openapi.json').json()['paths']
     assert {'/api/packs', '/api/runs', '/api/runs/{rid}', '/api/runs/{rid}/documents/{name}'} <= set(paths)
+    assert {'/api/runs/{rid}/versions', '/api/runs/{rid}/verify', '/api/runs/{rid}/policy.rego'} <= set(paths)
     assert set(paths['/api/packs']) == {'get', 'post'} and set(paths['/api/runs']) == {'get', 'post'}
 
 

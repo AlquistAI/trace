@@ -56,6 +56,10 @@ class Pack(BaseModel):
     tasks: list[TaskInfo]
 
 
+class Edit(BaseModel):
+    policy: str = Field(description='The full text of the edited policy.')
+
+
 class Document(BaseModel):
     name: str
     lines: int
@@ -90,13 +94,18 @@ class CitationMap(BaseModel):
 
 
 class Verification(BaseModel):
-    check: Check | None = Field(default=None, description='The check of the last answer; null before the first answer.')
+    check: Check | None = Field(
+        default=None, description='The check of the policy: of the last answer, or of the version re-verified last; null before any.'
+    )
     citations: CitationMap | None = Field(default=None, description='The citation map; null without a policy.')
+    warnings: list[str] = Field(default_factory=list, description='One line per invalid citation, in policy order.')
+    version: int | None = Field(default=None, description='The policy version these results are for; null before any.')
 
 
 class RunDetail(Run):
     documents: list[Document] = Field(description='The norm documents in reading order; their text: GET /api/runs/{id}/documents/{name}.')
     policy: str | None = Field(description='The current policy; null while there is none.')
+    version: int | None = Field(description='The number of the current policy version (1: as generated); null without a policy.')
     verification: Verification = Field(description='The verification results of the current policy.')
 
 
@@ -105,6 +114,25 @@ def found(rid: str) -> Path:
         return jobs.run_dir(rid)
     except KeyError:
         raise HTTPException(404, f'run not found: {rid}') from None
+
+
+def finished_run(rid: str) -> tuple[Path, dict]:
+    """Folder and status of a run that is no longer going: 404 unknown, 409 queued or running."""
+    path = found(rid)
+    status = jobs.read_status(rid)
+    if status['state'] in jobs.ACTIVE:
+        raise HTTPException(409, f'run {rid} is still {status["state"]}')
+    return path, status
+
+
+def detail(status: dict, path: Path) -> RunDetail:
+    return RunDetail(
+        **status,
+        documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
+        policy=jobs.policy(path),
+        version=jobs.version(path),
+        verification=jobs.verification(path),
+    )
 
 
 def web_dist() -> Path:
@@ -171,13 +199,16 @@ def create_app(config: Config | None = None) -> FastAPI:
             status = jobs.read_status(rid)
         except KeyError:
             raise HTTPException(404, f'run not found: {rid}') from None
-        path = found(rid)
-        return RunDetail(
-            **status,
-            documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
-            policy=jobs.policy(path),
-            verification=jobs.verification(path),
-        )
+        return detail(status, found(rid))
+
+    @app.post('/api/runs/{rid}/versions')
+    def save_version(rid: str, body: Edit) -> RunDetail:
+        """Save an edited policy as a new version of the run; it becomes the current policy. The verification
+        results stay those of the version they were made for until POST /api/runs/{id}/verify. 409 while the run is
+        still going."""
+        path, status = finished_run(rid)
+        jobs.save_policy(path, body.policy)
+        return detail(status, path)
 
     @app.get('/api/runs/{rid}/documents/{name}', response_class=PlainTextResponse)
     def get_document(rid: str, name: str):
@@ -187,6 +218,26 @@ def create_app(config: Config | None = None) -> FastAPI:
         except KeyError:
             raise HTTPException(404, f'no document {name}') from None
         return PlainTextResponse(path.read_text(encoding='utf-8'), media_type='text/plain; charset=utf-8')
+
+    @app.post('/api/runs/{rid}/verify')
+    def verify(rid: str) -> RunDetail:
+        """Verify the current policy version again: compile check, package, public examples and the citations.
+        409 while the run is still going or when it has no policy."""
+        path, status = finished_run(rid)
+        try:
+            jobs.reverify(path)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+        return detail(status, path)
+
+    @app.get('/api/runs/{rid}/policy.rego', response_class=PlainTextResponse)
+    def download_policy(rid: str):
+        """The current policy version as a file to save, named after the task. 404 while there is no policy."""
+        text = jobs.policy(found(rid))
+        if text is None:
+            raise HTTPException(404, f'run {rid} has no policy')
+        name = f'{jobs.read_status(rid).get("task") or "policy"}.rego'
+        return PlainTextResponse(text, media_type='text/plain; charset=utf-8', headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
     dist = web_dist()
     if (dist / 'index.html').is_file():

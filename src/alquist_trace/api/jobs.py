@@ -6,7 +6,9 @@ Storage ($TRACE_STORAGE, default ./runs), one folder per run, which is also the 
     status.json            {id, name, created, state, state_since, error, warnings, pack, task, pack_path}
     input/                 what the model may see of the norm pack and task (pack.json, docs/, task/)
     stages/                one record per pipeline stage
-    policy.rego, ...       whatever the stages write
+    policy.rego, ...       whatever the stages write; policy.rego is always the current policy
+    check.json             the check of the current policy after a re-verify (else turns/NN/check.json counts)
+    versions/NN.rego       the policy versions (1-based) once the reviewer saved an edit: 01 is the generated one
   packs/                   uploaded norm packs (catalogue.py); not a run
 
 Life cycle (`state` in status.json):  queued -> running -> done | error
@@ -26,9 +28,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from ..feedback import check_policy
 from ..files import read_json, write_json
-from ..packs import PackError, copy_visible
+from ..packs import PackError, copy_visible, read_task
 from ..pipeline import Config, RunRequest, load_config, run_pipeline
+from ..steps.verify import verify_policy, warnings
 
 RunState = Literal['queued', 'running', 'done', 'error']
 ACTIVE: tuple[RunState, ...] = ('queued', 'running')
@@ -126,12 +130,55 @@ def policy(path: Path) -> str | None:
     return file.read_text(encoding='utf-8') if file.is_file() else None
 
 
+def versions(path: Path) -> list[Path]:
+    """The saved policy versions in order; empty until the first edit (the generated policy is then version 1)."""
+    return sorted((path / 'versions').glob('*.rego'))
+
+
+def version(path: Path) -> int | None:
+    """The number of the current policy version; None while there is no policy."""
+    if not (path / 'policy.rego').is_file():
+        return None
+    return len(versions(path)) or 1
+
+
+def save_policy(path: Path, text: str) -> int:
+    """Store `text` as a new version of the run's policy and make it the current one; returns its number."""
+    with lock:
+        folder = path / 'versions'
+        folder.mkdir(exist_ok=True)
+        current = path / 'policy.rego'
+        if not versions(path) and current.is_file():
+            shutil.copyfile(current, folder / '01.rego')
+        number = len(versions(path)) + 1
+        (folder / f'{number:02d}.rego').write_text(text, encoding='utf-8')
+        current.write_text(text, encoding='utf-8')
+        return number
+
+
+def reverify(path: Path) -> None:
+    """Verify the current policy again as the pipeline does: its check (compile, package, public examples, as in the
+    feedback loop) into check.json and its citation map into citations.json, both for the current version."""
+    with lock:
+        number = version(path)
+        if number is None:
+            raise ValueError('the run has no policy to verify')
+        problem = check_policy(read_task(path / 'input'), path.joinpath('policy.rego').read_text(encoding='utf-8'))
+        verify_policy(path)
+        write_json(path / 'check.json', {'passed': problem is None, 'feedback': problem, 'version': number})
+
+
 def verification(path: Path) -> dict:
-    """The verification results of a run: `check`, the check of the last turn's answer (turns/NN/check.json:
-    {passed, feedback}), and `citations`, the citation map (citations.json); each None while there is none."""
-    checks = sorted((path / 'turns').glob('*/check.json'))
-    citations = path / 'citations.json'
-    return {'check': read_json(checks[-1]) if checks else None, 'citations': read_json(citations) if citations.is_file() else None}
+    """The verification results of a run: `check`, the check of the policy ({passed, feedback}: check.json after a
+    re-verify, else the check of the last turn's answer, turns/NN/check.json); `citations`, the citation map
+    (citations.json); `warnings`, one line per invalid citation; `version`, the policy version they belong to. Each
+    None (warnings empty) while there is none."""
+    rechecked = path / 'check.json'
+    checks = [rechecked] if rechecked.is_file() else sorted((path / 'turns').glob('*/check.json'))
+    check = read_json(checks[-1]) if checks else None
+    citations = read_json(path / 'citations.json') if (path / 'citations.json').is_file() else None
+    number = check.pop('version', 1) if check else 1 if citations else None
+    return {'check': check, 'citations': citations, 'warnings': warnings(citations['rules']) if citations else [], 'version': number}
 
 
 def start(rid: str, config: Config | None = None) -> None:
