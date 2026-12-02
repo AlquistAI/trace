@@ -4,8 +4,21 @@ One run of the whole pipeline (`trace run`, then `trace eval`) on every task of 
 pack format: **105 tasks over 21 norm packs** of fictional organisations, each pack about 500 lines of norm documents.
 The hidden tests come from the benchmark and the model never sees them.
 
-Setup: December 2026, model `gpt-6.1-terra` through the OpenAI provider, `text-embedding-3-small` for retrieval,
-default settings (at most 4 turns), one run per task, 4 runs in parallel.
+## Setup
+
+| | |
+|---|---|
+| Trace | v0.1.0, `main` at the merge of #15 (the pipeline code has not changed since) |
+| Model | `gpt-6.1-terra` through the OpenAI API (`openai` provider) |
+| Sampling | API defaults: no `temperature`, `top_p`, `max_tokens` or `reasoning_effort` set |
+| Reasoning | the model's default; an estimated third of the billed output tokens were hidden reasoning (billed output vs. the visible answers) |
+| Prompt | retrieved clauses (budget 12,000 tokens; every pack fitted whole), definitions in full, the Rego reference card, the task statement, input schema, public examples and output contract |
+| Retrieval | BM25 + `text-embedding-3-small`, chunks of at most 1,000 characters |
+| Feedback | at most 4 turns: `opa check`, the package and the public examples |
+| OPA | 1.22.4 |
+| Runs | one per task, 4 in parallel, December 2026 |
+
+## Results
 
 | | |
 |---|---|
