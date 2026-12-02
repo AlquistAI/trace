@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../../test/render';
+import type { CitationMap } from '../../api/types';
 import NormPane from './NormPane';
 
 const DOCUMENTS: Record<string, string> = {
@@ -54,5 +55,76 @@ describe('NormPane', () => {
   it('says when the run has no documents', () => {
     renderWithTheme(<NormPane runId="R1" documents={[]} />);
     expect(screen.getByText('This run has no norm documents.')).toBeInTheDocument();
+  });
+
+  describe('which rules cite the selected lines', () => {
+    const cited = (document: string, from: number, to: number, status: 'valid' | 'repaired' | 'invalid' = 'valid') => ({
+      document,
+      from,
+      to,
+      cited_from: from,
+      cited_to: to,
+      quote: '',
+      status,
+      reason: '',
+    });
+    const MAP: CitationMap = {
+      rules: [
+        { rule: 'allow', head: 'allow if', line: 7, status: 'valid', citations: [cited('travel.md', 3, 4)] },
+        { rule: 'deny', head: 'deny contains msg if', line: 12, status: 'valid', citations: [cited('travel.md', 4, 4), cited('glossary.md', 3, 3)] },
+        { rule: 'manager', head: 'manager if', line: 20, status: 'valid', citations: [cited('glossary.md', 3, 3)] },
+        { rule: 'broken', head: 'broken if', line: 25, status: 'invalid', citations: [cited('travel.md', 3, 3, 'invalid')] },
+      ],
+    };
+
+    /** Drag-select from the start of one rendered line to the end of another, as a reviewer would with the mouse. */
+    async function select(fromText: string, toText: string) {
+      const from = screen.getByText(fromText).firstChild!;
+      const to = screen.getByText(toText).firstChild!;
+      await userEvent.pointer([
+        { keys: '[MouseLeft>]', target: from.parentElement!, node: from, offset: 0 },
+        { target: to.parentElement!, node: to, offset: to.textContent!.length },
+        { keys: '[/MouseLeft]' },
+      ]);
+    }
+
+    async function openTravel(onRule = vi.fn()) {
+      serve();
+      renderWithTheme(<NormPane runId="R1" documents={docs} citationMap={MAP} onRule={onRule} />);
+      await screen.findByText('Glossary');
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Norm document' }), 'travel.md');
+      await screen.findByText('Travel policy');
+      return onRule;
+    }
+
+    it('lists the rules that cite the selected lines and takes the reviewer to one', async () => {
+      const onRule = await openTravel();
+
+      await select('for flights under 6 hours.', 'for flights under 6 hours.');
+
+      const list = screen.getByRole('region', { name: 'Rules citing line 4' });
+      const rules = within(list).getAllByRole('button').map((b) => b.textContent);
+      expect(rules).toEqual(['allow if (line 7)', 'deny contains msg if (line 12)']);
+
+      await userEvent.click(within(list).getByRole('button', { name: /deny contains msg if/ }));
+      expect(onRule).toHaveBeenCalledWith(12);
+    });
+
+    it('lists every rule citing any of several selected lines, without the invalid citations', async () => {
+      await openTravel();
+
+      await select('Economy class is required', 'for flights under 6 hours.');
+
+      const list = screen.getByRole('region', { name: 'Rules citing lines 3-4' });
+      expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['allow if (line 7)', 'deny contains msg if (line 12)']);
+    });
+
+    it('says when no rule cites the selected lines', async () => {
+      await openTravel();
+
+      await select('Travel policy', 'Travel policy');
+
+      expect(screen.getByRole('region', { name: 'Rules citing line 1' })).toHaveTextContent('No rule of the policy cites line 1.');
+    });
   });
 });
