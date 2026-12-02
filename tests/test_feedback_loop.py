@@ -162,3 +162,46 @@ def test_hidden_tests_never_appear_in_any_prompt(tmp_path):
         text = '\n'.join(m['content'] for m in messages)
         assert not [n for n in names if n in text]
         assert not [i for i in inputs if i in text]
+
+
+def test_a_whole_run_from_a_compile_error_to_an_evaluated_policy_with_a_repaired_and_an_invalid_citation(tmp_path, capsys):
+    # 2.2 is on line 17 of the policy document, not 16 (repaired); nothing says loans are free on weekends (invalid)
+    cited = GOOD.replace(
+        '# Policy 2.1 and its exception 2.2\n',
+        '# [[01_equipment_policy.md:16-16]] "As an exception to 2.1, a Permanent Employee may borrow Equipment for up to 30 calendar days."\n',
+    ).replace(
+        'violations contains "2.3" if {',
+        '# [[01_equipment_policy.md:19-19]] "Loans are free of charge on weekends."\nviolations contains "2.3" if {',
+    )
+
+    run_dir = run(tmp_path, BROKEN, cited)
+
+    files = {p.relative_to(run_dir).as_posix() for p in run_dir.rglob('*') if p.is_file()}
+    inputs = {f'input/{name}' for name in ('pack.json', 'docs/01_equipment_policy.md', 'docs/02_definitions.md', 'docs/03_memo_2026_05.md')}
+    inputs |= {f'input/task/{name}' for name in ('task.md', 'task.json', 'input_schema.json', 'examples.json')}
+    turns = {f'turns/{n}/{name}' for n in ('01', '02') for name in ('prompt.json', 'answer.md', 'check.json')}
+    stages = {'stages/01-load.json', 'stages/02-retrieve.json', 'stages/03-generate.json', 'stages/04-verify.json'}
+    results = {'retrieval.json', 'prompt.json', 'prompt.md', 'answer.md', 'policy.rego', 'check.json', 'citations.json'}
+    assert files == inputs | turns | stages | results
+
+    def read(name):
+        return json.loads((run_dir / name).read_text(encoding='utf-8'))
+
+    assert 'rego_parse_error' in read('turns/01/check.json')['feedback']
+    assert 'rego_parse_error' in read('turns/02/prompt.json')[-1]['content']
+    assert (run_dir / 'policy.rego').read_text(encoding='utf-8') == cited
+    assert read('check.json') == {'passed': True, 'feedback': None, 'version': 1}
+    by_rule = {r['rule']: r for r in read('citations.json')['rules']}
+    repaired = by_rule['max_days']['citations'][0]
+    assert (repaired['status'], repaired['cited_from'], repaired['from']) == ('repaired', 16, 17)
+    invalid = next(r for r in read('citations.json')['rules'] if r['citations'] and r['rule'] == 'violations')
+    assert invalid['citations'][0]['status'] == 'invalid'
+    verified = read('stages/04-verify.json')['data']
+    assert (verified['passed'], verified['repaired'], verified['invalid']) == (True, 1, 1)
+    assert len(verified['warnings']) == 1 and 'violations contains "2.3"' in verified['warnings'][0]
+
+    capsys.readouterr()
+    assert cli.main(['eval', '--json', str(run_dir)]) == 0
+    (scored,) = json.loads(capsys.readouterr().out)['runs']
+    assert (scored['pack'], scored['task'], scored['status']) == ('demo_equipment_harbourlight', 't1_loan', 'pass')
+    assert (scored['cited_rules'], scored['valid_cited_rules']) == (2, 1)
