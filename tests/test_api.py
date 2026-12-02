@@ -1,5 +1,9 @@
-"""The HTTP API: create a run from uploaded Markdown documents, poll its background job, read the documents."""
+"""The HTTP API: list and upload norm packs, start a run on a task, poll it, read the policy and the norm documents.
 
+The model is the file provider (a prepared answer on disk), so no network and no API key.
+"""
+
+import shutil
 import time
 
 import pytest
@@ -7,28 +11,30 @@ from fastapi.testclient import TestClient
 
 from alquist_trace.api import create_app
 from alquist_trace.api import jobs as jobs_module
-from alquist_trace.pipeline import load_config
 
-from .test_pipeline import TWO_STAGES
+from .conftest import DEMO
 
-TRAVEL = '# Travel policy\n\nEconomy class is required\nfor flights under 6 hours.\n'
+POLICY = (DEMO / 'tasks' / 't1_loan' / 'reference.rego').read_text(encoding='utf-8')
 
 
 @pytest.fixture
 def storage(tmp_path, monkeypatch):
+    """Runs in a temporary storage, the demo pack as the only bundled pack, a prepared answer as the model."""
+    bundled = tmp_path / 'packs'
+    shutil.copytree(DEMO, bundled / DEMO.name)
+    answer = tmp_path / 'answer.md'
+    answer.write_text(f'The policy:\n\n```rego\n{POLICY}```\n', encoding='utf-8')
     monkeypatch.setenv('TRACE_STORAGE', str(tmp_path / 'storage'))
+    monkeypatch.setenv('TRACE_PACKS', str(bundled))
+    monkeypatch.setenv('LLM_PROVIDER', 'file')
+    monkeypatch.setenv('LLM_ANSWER_FILE', str(answer))
     return tmp_path / 'storage'
 
 
-def client(tmp_path, stages='stages: {}\n') -> TestClient:
-    path = tmp_path / 'pipeline.yaml'
-    path.write_text(stages, encoding='utf-8')
-    return TestClient(create_app(config=load_config(path)))
-
-
-def upload(api, *files, name=None):
-    data = {'name': name} if name else {}
-    return api.post('/api/runs', files=[('files', (n, text.encode(), 'text/markdown')) for n, text in files], data=data)
+@pytest.fixture
+def api(storage):
+    with TestClient(create_app()) as client:
+        yield client
 
 
 def finished(api, rid, timeout=10.0):
@@ -41,77 +47,110 @@ def finished(api, rid, timeout=10.0):
     raise AssertionError(f'run {rid} did not finish')
 
 
-def test_a_run_from_uploaded_documents_finishes_and_shows_them_with_line_numbers(storage, tmp_path):
-    with client(tmp_path) as api:
-        created = upload(api, ('travel.md', TRAVEL), ('glossary.md', 'Manager: a person with reports.\n'), name='Travel')
-        assert created.status_code == 200
-        run = finished(api, created.json()['id'])
+def test_bundled_norm_packs_are_listed_with_their_tasks(api):
+    packs = api.get('/api/packs').json()
 
-        assert (run['name'], run['state'], run['error']) == ('Travel', 'done', None)
-        assert api.get(f'/api/runs/{run["id"]}/documents').json() == [{'name': 'glossary.md', 'lines': 1}, {'name': 'travel.md', 'lines': 4}]
-        text = api.get(f'/api/runs/{run["id"]}/documents/travel.md')
-        assert text.headers['content-type'].startswith('text/plain') and text.text == TRAVEL
-
-
-def test_the_run_executes_the_configured_pipeline_in_its_folder(storage, tmp_path):
-    with client(tmp_path, TWO_STAGES) as api:
-        rid = upload(api, ('input.md', 'a\nb\n')).json()['id']
-        assert finished(api, rid)['state'] == 'done'
-    assert (storage / rid / 'doubled.txt').read_text(encoding='utf-8') == '4'
+    assert packs == [
+        {
+            'id': 'demo_equipment_harbourlight',
+            'title': 'Equipment loan norms',
+            'organisation': 'Harbourlight Studios (fictional)',
+            'source': 'bundled',
+            'tasks': [{'id': 't1_loan', 'title': 'Equipment loan check'}],
+        }
+    ]
 
 
-def test_a_failing_stage_ends_the_run_in_error_with_the_reason(storage, tmp_path):
-    with client(tmp_path, TWO_STAGES) as api:  # stage count needs input.md
-        rid = upload(api, ('other.md', 'x\n')).json()['id']
-        run = finished(api, rid)
-    assert run['state'] == 'error' and 'FileNotFoundError' in run['error']
+def test_a_run_on_a_task_finishes_with_the_policy_and_the_numbered_norm_documents(api):
+    created = api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'})
+    assert created.status_code == 200
+    assert (created.json()['pack'], created.json()['task']) == ('demo_equipment_harbourlight', 't1_loan')
+
+    run = finished(api, created.json()['id'])
+
+    assert (run['state'], run['error'], run['name']) == ('done', None, 'Equipment loan check')
+    assert run['policy'] == POLICY
+    assert [d['name'] for d in run['documents']] == ['01_equipment_policy.md', '02_definitions.md', '03_memo_2026_05.md']
+    glossary = (DEMO / 'docs' / '02_definitions.md').read_text(encoding='utf-8')
+    assert run['documents'][1]['lines'] == len(glossary.splitlines())
+    text = api.get(f'/api/runs/{run["id"]}/documents/02_definitions.md')
+    assert text.headers['content-type'].startswith('text/plain') and text.text == glossary
 
 
-def test_only_markdown_documents_are_accepted(storage, tmp_path):
-    with client(tmp_path) as api:
-        mixed = upload(api, ('travel.md', TRAVEL), ('scan.pdf', '%PDF'), ('../../escape.md', 'x'))
-        assert mixed.status_code == 200 and mixed.json()['warnings'] == ['scan.pdf: not a Markdown document']
-        names = [d['name'] for d in api.get(f'/api/runs/{mixed.json()["id"]}/documents').json()]
-        assert names == ['escape.md', 'travel.md']  # folders in an upload name are dropped
-
-        none = upload(api, ('scan.pdf', '%PDF'))
-        assert none.status_code == 422
+def test_a_run_on_an_unknown_pack_or_task_is_refused_and_leaves_no_run(api):
+    assert api.post('/api/runs', json={'pack': 'nope', 'task': 't1_loan'}).status_code == 404
+    refused = api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 'nope'})
+    assert refused.status_code == 422 and 't1_loan' in refused.json()['detail']  # names the tasks there are
+    assert api.get('/api/runs').json() == []
 
 
-def test_runs_are_listed_newest_first(storage, tmp_path):
-    with client(tmp_path) as api:
-        first = upload(api, ('a.md', 'a'), name='first').json()['id']
-        second = upload(api, ('b.md', 'b'), name='second').json()['id']
-        finished(api, first), finished(api, second)
-        assert [r['id'] for r in api.get('/api/runs').json()] == [second, first]
+def test_a_failing_model_ends_the_run_in_error_with_the_reason(api, monkeypatch, tmp_path):
+    monkeypatch.setenv('LLM_ANSWER_FILE', str(tmp_path / 'missing.md'))
+    run = finished(api, api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'}).json()['id'])
+    assert run['state'] == 'error' and 'missing.md' in run['error'] and run['policy'] is None
 
 
-def test_unknown_runs_and_documents_are_not_found(storage, tmp_path):
-    with client(tmp_path) as api:
-        rid = upload(api, ('a.md', 'a')).json()['id']
-        finished(api, rid)
-        assert api.get('/api/runs/nope').status_code == 404
-        assert api.get('/api/runs/..').status_code == 404
-        assert api.get(f'/api/runs/{rid}/documents/missing.md').status_code == 404
-        assert api.get(f'/api/runs/{rid}/documents/..%2Fstatus.json').status_code == 404
+def pack_files(root, prefix):
+    """The files of a pack folder as a browser sends a chosen folder: names relative to the folder's parent."""
+    return [
+        ('files', (f'{prefix}/{p.relative_to(root).as_posix()}', p.read_bytes(), 'application/octet-stream'))
+        for p in sorted(root.rglob('*'))
+        if p.is_file()
+    ]
 
 
-def test_runs_left_running_by_a_previous_server_are_marked_interrupted(storage, tmp_path):
-    rid, _ = jobs_module.create_run('left behind')
+def test_an_uploaded_norm_pack_is_listed_and_a_run_on_its_task_finishes(api, tmp_path):
+    pack = tmp_path / 'upload'
+    shutil.copytree(DEMO, pack)
+    meta = (pack / 'pack.json').read_text(encoding='utf-8').replace('"demo_equipment_harbourlight"', '"my_pack"')
+    (pack / 'pack.json').write_text(meta, encoding='utf-8')
+
+    uploaded = api.post('/api/packs', files=pack_files(pack, 'my-folder'))
+
+    assert uploaded.status_code == 200
+    assert (uploaded.json()['id'], uploaded.json()['source']) == ('my_pack', 'uploaded')
+    assert [p['id'] for p in api.get('/api/packs').json()] == ['demo_equipment_harbourlight', 'my_pack']
+    run = finished(api, api.post('/api/runs', json={'pack': 'my_pack', 'task': 't1_loan'}).json()['id'])
+    assert (run['state'], run['policy']) == ('done', POLICY)
+
+
+def test_an_upload_that_is_not_a_norm_pack_is_refused(api, tmp_path):
+    assert api.post('/api/packs', files=[('files', ('notes/readme.md', b'# hi', 'text/markdown'))]).status_code == 422
+    escape = [('files', ('p/pack.json', b'{"id": "x", "docs": ["a.md"]}', 'application/json')), ('files', ('p/../../a.md', b'x', 'text/markdown'))]
+    assert api.post('/api/packs', files=escape).status_code == 422
+    assert [p['id'] for p in api.get('/api/packs').json()] == ['demo_equipment_harbourlight']
+
+
+def test_an_upload_whose_id_is_taken_is_refused(api, tmp_path):
+    assert api.post('/api/packs', files=pack_files(DEMO, 'again')).status_code == 409
+
+
+def test_runs_are_listed_newest_first(api):
+    first = api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan', 'name': 'first'}).json()['id']
+    second = api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan', 'name': 'second'}).json()['id']
+    finished(api, first), finished(api, second)
+    assert [(r['id'], r['name']) for r in api.get('/api/runs').json()] == [(second, 'second'), (first, 'first')]
+
+
+def test_unknown_runs_and_documents_are_not_found(api):
+    rid = finished(api, api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'}).json()['id'])['id']
+    assert api.get('/api/runs/nope').status_code == 404
+    assert api.get('/api/runs/..').status_code == 404
+    assert api.get('/api/runs/packs').status_code == 404  # the folder of uploaded packs is not a run
+    assert api.get(f'/api/runs/{rid}/documents/missing.md').status_code == 404
+    assert api.get(f'/api/runs/{rid}/documents/..%2Fstatus.json').status_code == 404
+
+
+def test_runs_left_running_by_a_previous_server_are_marked_interrupted(storage):
+    rid, _ = jobs_module.create_run('left behind', DEMO, 't1_loan', DEMO.name)
     jobs_module.update_status(rid, state='running')
-    with client(tmp_path) as api:
+    with TestClient(create_app()) as api:
         run = api.get(f'/api/runs/{rid}').json()
     assert run['state'] == 'error' and run['error'] == jobs_module.INTERRUPTED
 
 
-def test_health_and_openapi(storage, tmp_path):
-    with client(tmp_path) as api:
-        assert api.get('/api/health').json() == {'ok': True}
-        assert '/api/runs' in api.get('/openapi.json').json()['paths']
-
-
-def test_an_upload_without_a_task_finishes_with_the_default_pipeline(storage):
-    with TestClient(create_app()) as api:
-        run = finished(api, upload(api, ('travel.md', TRAVEL)).json()['id'])
-
-    assert (run['state'], run['error']) == ('done', None)
+def test_the_api_is_described_by_its_openapi_schema(api):
+    assert api.get('/api/health').json() == {'ok': True}
+    paths = api.get('/openapi.json').json()['paths']
+    assert {'/api/packs', '/api/runs', '/api/runs/{rid}', '/api/runs/{rid}/documents/{name}'} <= set(paths)
+    assert set(paths['/api/packs']) == {'get', 'post'} and set(paths['/api/runs']) == {'get', 'post'}

@@ -3,10 +3,11 @@
 Storage ($TRACE_STORAGE, default ./runs), one folder per run, which is also the run folder of the pipeline:
 
   <run_id>/                id = YYYYMMDD-HHMMSS-xxxx (creation time + 4 random hex digits)
-    status.json            {id, name, created, state, state_since, error, warnings}
-    input/                 the uploaded norm documents (Markdown)
+    status.json            {id, name, created, state, state_since, error, warnings, pack, task, pack_path}
+    input/                 what the model may see of the norm pack and task (pack.json, docs/, task/)
     stages/                one record per pipeline stage
-    ...                    whatever the stages write
+    policy.rego, ...       whatever the stages write
+  packs/                   uploaded norm packs (catalogue.py); not a run
 
 Life cycle (`state` in status.json):  queued -> running -> done | error
 
@@ -23,15 +24,15 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Literal
+from typing import Literal
 
 from ..files import read_json, write_json
-from ..pipeline import Config, RunRequest, run_pipeline
+from ..packs import PackError, copy_visible
+from ..pipeline import Config, RunRequest, load_config, run_pipeline
 
 RunState = Literal['queued', 'running', 'done', 'error']
 ACTIVE: tuple[RunState, ...] = ('queued', 'running')
 INTERRUPTED = 'interrupted by a server restart'
-DOCUMENT_SUFFIXES = {'.md'}
 
 lock = threading.RLock()  # every read-modify-write of status.json
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='trace-job')
@@ -83,35 +84,32 @@ def list_runs() -> list[dict]:
     return sorted(out, key=lambda s: (s.get('created', ''), s['id']), reverse=True)
 
 
-def create_run(name: str, warnings: list[str] | None = None) -> tuple[str, Path]:
-    """A new run folder with an empty input/; returns (id, folder)."""
+def create_run(name: str, pack: Path, task: str, pack_id: str) -> tuple[str, Path]:
+    """A new run folder for task `task` of the norm pack at `pack`, with what the model may see already in input/
+    (so its documents show while the pipeline runs); returns (id, folder). PackError when the task is not usable."""
     with lock:
         while True:
             rid = datetime.now().strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(2)
             path = storage_root() / rid
             if not path.exists():
                 break
-        (path / 'input').mkdir(parents=True)
+        path.mkdir(parents=True)
+        try:
+            copy_visible(pack, task, path / 'input')
+        except PackError:
+            shutil.rmtree(path)
+            raise
         created = now()
         write_json(path / 'status.json', {'id': rid, 'name': name, 'created': created, 'state': 'queued', 'state_since': created, 'error': None,
-                                          'warnings': warnings or []})  # fmt: skip
+                                          'warnings': [], 'pack': pack_id, 'task': task, 'pack_path': str(pack)})  # fmt: skip
     return rid, path
 
 
-def document_name(filename: str | None) -> tuple[str, bool]:
-    """Base name of an uploaded file (folders dropped) and whether it is a norm document."""
-    base = Path((filename or '').replace('\\', '/')).name
-    return base, bool(base) and not base.startswith('.') and Path(base).suffix.lower() in DOCUMENT_SUFFIXES
-
-
-def save_document(path: Path, name: str, data: BinaryIO) -> None:
-    """Store an uploaded norm document in the run folder (`name` from document_name)."""
-    with (path / 'input' / name).open('wb') as f:
-        shutil.copyfileobj(data, f)
-
-
 def documents(path: Path) -> list[Path]:
-    return sorted(p for p in (path / 'input').iterdir() if p.is_file())
+    """The norm documents of a run in reading order (pack.json `docs`)."""
+    docs = path / 'input' / 'docs'
+    order = read_json(path / 'input' / 'pack.json').get('docs', [])
+    return [docs / name for name in order if (docs / name).is_file()]
 
 
 def document(path: Path, name: str) -> Path:
@@ -122,18 +120,29 @@ def document(path: Path, name: str) -> Path:
     return found
 
 
-UPLOAD_STAGES = Config()  # an upload has norm documents but no task yet, so no stage of the pipeline can run on it
+def policy(path: Path) -> str | None:
+    """The current policy of a run; None while there is none (still running, or the answer had no policy)."""
+    file = path / 'policy.rego'
+    return file.read_text(encoding='utf-8') if file.is_file() else None
+
+
+def verification(path: Path) -> dict | None:
+    """The verification results of a run (RUN_DIR/verification.json, written by the checking stages); None without."""
+    file = path / 'verification.json'
+    return read_json(file) if file.is_file() else None
 
 
 def start(rid: str, config: Config | None = None) -> None:
-    """Run the pipeline (`config`, default UPLOAD_STAGES) on the run folder in the background; the run goes to done (or error)."""
+    """Run the pipeline (`config`, default config/pipeline.yaml) on the run in the background; the run goes to done (or error)."""
     _executor.submit(_job, rid, config)
 
 
 def _job(rid: str, config: Config | None) -> None:
     try:
         update_status(rid, state='running')
-        run_pipeline(RunRequest(run_dir=run_dir(rid)), config or UPLOAD_STAGES)
+        status = read_status(rid)
+        request = RunRequest(run_dir=run_dir(rid), pack=Path(status['pack_path']), task=status['task'])
+        run_pipeline(request, config or load_config())
     except Exception as error:  # noqa: BLE001 - shown to the user
         update_status(rid, state='error', error=f'{type(error).__name__}: {error}'[:2000])
         return

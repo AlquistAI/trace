@@ -69,11 +69,18 @@ def copy_visible(pack: Path, task_id: str, input_dir: Path) -> None:
         raise PackError(f'{pack.name}.{task_id}: missing {", ".join(missing)}')
     (input_dir / 'docs').mkdir(parents=True, exist_ok=True)
     (input_dir / 'task').mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(pack / 'pack.json', input_dir / 'pack.json')
+    _copy(pack / 'pack.json', input_dir / 'pack.json')
     for name in meta['docs']:
-        shutil.copyfile(pack / 'docs' / name, input_dir / 'docs' / name)
+        _copy(pack / 'docs' / name, input_dir / 'docs' / name)
     for name in VISIBLE:
-        shutil.copyfile(task / name, input_dir / 'task' / name)
+        _copy(task / name, input_dir / 'task' / name)
+
+
+def _copy(source: Path, target: Path) -> None:
+    """Copy through a temporary file, so a reader of the run folder (the API) never sees half a file."""
+    tmp = target.with_name(target.name + '.tmp')
+    shutil.copyfile(source, tmp)
+    tmp.replace(target)
 
 
 def read_task(input_dir: Path) -> Task:

@@ -13,13 +13,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..env import load_env
+from ..packs import PackError
 from ..pipeline import Config
-from . import jobs
+from . import catalogue, jobs
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -32,11 +33,38 @@ class Run(BaseModel):
     state_since: str
     error: str | None = None
     warnings: list[str] = []
+    pack: str | None = Field(default=None, description='The id of the norm pack.')
+    task: str | None = Field(default=None, description='The id of the task.')
+
+
+class StartRun(BaseModel):
+    pack: str = Field(description='The id of a norm pack (GET /api/packs).')
+    task: str = Field(description='The id of a task of that pack.')
+    name: str | None = Field(default=None, description='A name for the run; default the title of the task.')
+
+
+class TaskInfo(BaseModel):
+    id: str
+    title: str
+
+
+class Pack(BaseModel):
+    id: str
+    title: str
+    organisation: str = ''
+    source: catalogue.Source
+    tasks: list[TaskInfo]
 
 
 class Document(BaseModel):
     name: str
     lines: int
+
+
+class RunDetail(Run):
+    documents: list[Document] = Field(description='The norm documents in reading order; their text: GET /api/runs/{id}/documents/{name}.')
+    policy: str | None = Field(description='The current policy; null while there is none.')
+    verification: dict | None = Field(description='The verification results; null while there are none.')
 
 
 def found(rid: str) -> Path:
@@ -65,42 +93,58 @@ def create_app(config: Config | None = None) -> FastAPI:
     def health() -> dict:
         return {'ok': True}
 
+    @app.get('/api/packs')
+    def list_packs() -> list[Pack]:
+        """The norm packs a run can start from with their tasks: bundled ones first, then uploaded ones."""
+        return [Pack(**p) for p in catalogue.list_packs()]
+
+    @app.post('/api/packs')
+    def upload_pack(files: Annotated[list[UploadFile], File(description='The files of a pack folder, named by their path in it.')]) -> Pack:
+        """Upload a norm pack in the NormRego layout (pack.json, docs/, tasks/<task>/). 422 when it is not a pack,
+        409 when a pack with its id exists already."""
+        try:
+            return Pack(**catalogue.save_upload([(f.filename or '', f.file) for f in files]))
+        except FileExistsError as error:
+            raise HTTPException(409, str(error)) from None
+        except (PackError, ValueError) as error:
+            raise HTTPException(422, str(error)) from None
+
     @app.get('/api/runs')
     def list_runs() -> list[Run]:
         """All runs, newest first."""
         return [Run(**s) for s in jobs.list_runs()]
 
     @app.post('/api/runs')
-    def create_run(files: Annotated[list[UploadFile], File()], name: Annotated[str | None, Form()] = None) -> Run:
-        """Upload norm documents (Markdown) and start a run on them. Other files become warnings; 422 when none is Markdown."""
-        accepted, warnings = [], []
-        for upload in files:
-            base, ok = jobs.document_name(upload.filename)
-            if ok:
-                accepted.append((base, upload))
-            elif base:
-                warnings.append(f'{base}: not a Markdown document')
-        if not accepted:
-            raise HTTPException(422, 'no Markdown document (.md) in the upload')
-        title = (name or '').strip() or accepted[0][0]
-        rid, path = jobs.create_run(title, warnings)
-        for base, upload in accepted:
-            jobs.save_document(path, base, upload.file)
+    def create_run(body: StartRun) -> Run:
+        """Start a run on a task of a norm pack in the background; poll GET /api/runs/{id} until it is done or error.
+        404 for an unknown pack, 422 for an unknown or incomplete task."""
+        try:
+            pack = catalogue.find(body.pack)
+        except KeyError:
+            raise HTTPException(404, f'norm pack not found: {body.pack}') from None
+        task = next((t for t in catalogue.describe(pack, 'bundled')['tasks'] if t['id'] == body.task), None)
+        title = (body.name or '').strip() or (task['title'] if task else body.task)
+        try:
+            rid, _ = jobs.create_run(title, pack, body.task, body.pack)
+        except PackError as error:
+            raise HTTPException(422, str(error)) from None
         jobs.start(rid, config)
         return Run(**jobs.read_status(rid))
 
     @app.get('/api/runs/{rid}')
-    def get_run(rid: str) -> Run:
-        """Status of a run, polled by the client while it runs."""
+    def get_run(rid: str) -> RunDetail:
+        """A run: its status (polled by the client while it runs), norm documents, current policy and verification results."""
         try:
-            return Run(**jobs.read_status(rid))
+            status = jobs.read_status(rid)
         except KeyError:
             raise HTTPException(404, f'run not found: {rid}') from None
-
-    @app.get('/api/runs/{rid}/documents')
-    def list_documents(rid: str) -> list[Document]:
-        """The norm documents of a run with their number of lines."""
-        return [Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(found(rid))]
+        path = found(rid)
+        return RunDetail(
+            **status,
+            documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
+            policy=jobs.policy(path),
+            verification=jobs.verification(path),
+        )
 
     @app.get('/api/runs/{rid}/documents/{name}', response_class=PlainTextResponse)
     def get_document(rid: str, name: str):
