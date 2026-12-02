@@ -122,15 +122,18 @@ def document(path: Path, name: str) -> Path:
     return found
 
 
+UPLOAD_STAGES = Config()  # an upload has norm documents but no task yet, so no stage of the pipeline can run on it
+
+
 def start(rid: str, config: Config | None = None) -> None:
-    """Run the pipeline on the run folder in the background; the run goes to done (or error)."""
+    """Run the pipeline (`config`, default UPLOAD_STAGES) on the run folder in the background; the run goes to done (or error)."""
     _executor.submit(_job, rid, config)
 
 
 def _job(rid: str, config: Config | None) -> None:
     try:
         update_status(rid, state='running')
-        run_pipeline(RunRequest(run_dir=run_dir(rid)), config)
+        run_pipeline(RunRequest(run_dir=run_dir(rid)), config or UPLOAD_STAGES)
     except Exception as error:  # noqa: BLE001 - shown to the user
         update_status(rid, state='error', error=f'{type(error).__name__}: {error}'[:2000])
         return

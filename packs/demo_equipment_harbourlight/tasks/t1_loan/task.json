@@ -1,0 +1,12 @@
+{
+  "id": "t1_loan",
+  "title": "Equipment loan check",
+  "package": "harbourlight.equipment.loan",
+  "outputs": [
+    {"name": "allow", "type": "boolean", "description": "true iff the loan breaks no clause"},
+    {"name": "violations", "type": "set<string>", "description": "numbers of the violated clauses"}
+  ],
+  "difficulty": "medium",
+  "features": ["cross_file", "definition", "exception", "amendment", "threshold_boundary", "date_time"],
+  "clauses": ["Policy 2.1-2.4", "Definitions: Permanent Employee, High-Value Equipment", "Memo 2026/05 §2"]
+}

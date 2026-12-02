@@ -13,6 +13,9 @@ dependencies = [
     "pyyaml>=6",
 ]
 
+[project.scripts]
+trace = "alquist_trace.cli:main"
+
 [project.optional-dependencies]
 # HTTP API for the web app: uv sync --extra api
 api = ["fastapi>=0.115", "uvicorn>=0.30", "python-multipart>=0.0.9"]

@@ -108,3 +108,10 @@ def test_health_and_openapi(storage, tmp_path):
     with client(tmp_path) as api:
         assert api.get('/api/health').json() == {'ok': True}
         assert '/api/runs' in api.get('/openapi.json').json()['paths']
+
+
+def test_an_upload_without_a_task_finishes_with_the_default_pipeline(storage):
+    with TestClient(create_app()) as api:
+        run = finished(api, upload(api, ('travel.md', TRAVEL)).json()['id'])
+
+    assert (run['state'], run['error']) == ('done', None)

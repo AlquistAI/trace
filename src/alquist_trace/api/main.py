@@ -17,6 +17,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from ..env import load_env
 from ..pipeline import Config
 from . import jobs
 
@@ -38,16 +39,6 @@ class Document(BaseModel):
     lines: int
 
 
-def load_env(path: Path) -> None:
-    """KEY=VALUE lines of a .env file into the environment; variables already set win."""
-    if not path.is_file():
-        return
-    for line in path.read_text(encoding='utf-8').splitlines():
-        key, sep, value = line.strip().partition('=')
-        if sep and key and not key.startswith('#'):
-            os.environ.setdefault(key.strip(), value.strip().strip('"\''))
-
-
 def found(rid: str) -> Path:
     try:
         return jobs.run_dir(rid)
@@ -64,7 +55,7 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app):
-        load_env(Path('.env'))
+        load_env()
         jobs.recover_interrupted()
         yield
 

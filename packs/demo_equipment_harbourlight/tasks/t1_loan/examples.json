@@ -1,0 +1,6 @@
+[
+  {"input": {"contract": "indefinite", "months_employed": 12, "item_value": 800, "days": 21, "manager_approved": false, "items_held": 0, "today": "2026-04-10"},
+   "expected": {"allow": true, "violations": []}},
+  {"input": {"contract": "fixed_term", "months_employed": 24, "item_value": 2500, "days": 7, "manager_approved": false, "items_held": 1, "today": "2026-04-10"},
+   "expected": {"allow": false, "violations": ["2.3"]}}
+]

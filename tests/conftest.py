@@ -1,0 +1,18 @@
+"""Shared fixtures: the bundled packs and a real OPA binary (scripts/fetch_opa.sh puts one in .tools/)."""
+
+from pathlib import Path
+
+import pytest
+
+from alquist_trace import opa
+
+PACKS = Path(__file__).resolve().parents[1] / 'packs'
+DEMO = PACKS / 'demo_equipment_harbourlight'
+
+
+@pytest.fixture(scope='session')
+def opa_binary() -> Path:
+    try:
+        return opa.binary()
+    except opa.OpaMissing as error:
+        pytest.skip(str(error))

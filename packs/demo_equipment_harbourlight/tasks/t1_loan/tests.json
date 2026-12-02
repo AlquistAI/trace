@@ -1,0 +1,288 @@
+[
+ {
+  "name": "short_loan_ok",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Policy 2.1: 7 days is within 14.",
+  "origin": "author"
+ },
+ {
+  "name": "fourteen_days_fixed_term_ok",
+  "input": {
+   "contract": "fixed_term",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 14,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Policy 2.1: exactly 14 days is allowed.",
+  "origin": "author"
+ },
+ {
+  "name": "fifteen_days_fixed_term",
+  "input": {
+   "contract": "fixed_term",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 15,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.1"
+   ]
+  },
+  "note": "Policy 2.1; a fixed-term Employee is never Permanent.",
+  "origin": "author"
+ },
+ {
+  "name": "thirty_days_permanent_ok",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 30,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Policy 2.2: a Permanent Employee may borrow up to 30 days.",
+  "origin": "author"
+ },
+ {
+  "name": "thirty_one_days_permanent",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 31,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.1"
+   ]
+  },
+  "note": "Policy 2.2 limit exceeded.",
+  "origin": "author"
+ },
+ {
+  "name": "probation_not_permanent",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 2,
+   "item_value": 800,
+   "days": 20,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.1"
+   ]
+  },
+  "note": "Definitions: under 3 months is not Permanent.",
+  "origin": "author"
+ },
+ {
+  "name": "three_months_permanent",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 3,
+   "item_value": 800,
+   "days": 20,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Definitions: 3 completed months suffice.",
+  "origin": "author"
+ },
+ {
+  "name": "high_value_unapproved",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 2000,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.3"
+   ]
+  },
+  "note": "Definitions: 2,000 EUR or more is High-Value; 2.3.",
+  "origin": "author"
+ },
+ {
+  "name": "high_value_approved",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 5000,
+   "days": 7,
+   "manager_approved": true,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Policy 2.3 satisfied.",
+  "origin": "author"
+ },
+ {
+  "name": "below_threshold_before_memo",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 1999,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Old threshold 2,000 EUR before 1 June 2026.",
+  "origin": "author"
+ },
+ {
+  "name": "memo_threshold_from_june",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 1500,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-06-01"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.3"
+   ]
+  },
+  "note": "Memo 2026/05 \u00a72: 1,500 EUR from 1 June 2026.",
+  "origin": "author"
+ },
+ {
+  "name": "memo_not_yet_in_force",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 1500,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 0,
+   "today": "2026-05-31"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Memo 2026/05 \u00a72: earlier requests keep 2,000 EUR.",
+  "origin": "author"
+ },
+ {
+  "name": "third_item_ok",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 2,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": true,
+   "violations": []
+  },
+  "note": "Policy 2.4: the requested item makes 3.",
+  "origin": "author"
+ },
+ {
+  "name": "fourth_item",
+  "input": {
+   "contract": "indefinite",
+   "months_employed": 12,
+   "item_value": 800,
+   "days": 7,
+   "manager_approved": false,
+   "items_held": 3,
+   "today": "2026-04-10"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.4"
+   ]
+  },
+  "note": "Policy 2.4: the requested item would make 4.",
+  "origin": "author"
+ },
+ {
+  "name": "everything_wrong",
+  "input": {
+   "contract": "fixed_term",
+   "months_employed": 12,
+   "item_value": 3000,
+   "days": 40,
+   "manager_approved": false,
+   "items_held": 5,
+   "today": "2026-07-01"
+  },
+  "expected": {
+   "allow": false,
+   "violations": [
+    "2.1",
+    "2.3",
+    "2.4"
+   ]
+  },
+  "note": "2.1, 2.3 and 2.4 together.",
+  "origin": "author"
+ }
+]
