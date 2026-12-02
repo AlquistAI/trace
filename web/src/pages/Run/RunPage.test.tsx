@@ -66,7 +66,28 @@ function renderRun() {
 
 const editor = () => document.querySelector('.cm-content');
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** Fake polls and fake animation frames; time also runs on by itself, so the page's promises settle. */
+const fakeFrames = () =>
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+    shouldAdvanceTime: true,
+  });
+
+const STAGES = ['load', 'retrieve', 'generate', 'verify'];
+const generating = (answer: string | null, reasoning: number | null = null) => ({
+  state: 'running',
+  policy: null,
+  progress: { stage: 'generate', stages: STAGES, turn: 1, max_turns: 4, answer, reasoning },
+});
+const ANSWER = 'Here you go. ```rego package harbour.loan';
+const MORE = ' default allow := false'.repeat(8);
+const caret = () => document.querySelector('.cm-typing-caret');
+const shown = () => editor()?.textContent?.length ?? 0;
 
 describe('RunPage', () => {
   it('shows the progress of a running run, then its policy beside the norm documents', async () => {
@@ -124,35 +145,61 @@ describe('RunPage', () => {
     expect(await screen.findByText('Stage 3 of 4: generate, model turn 2')).toBeInTheDocument();
   });
 
-  it('shows the answer while the model writes it, then the policy when the run is done', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-    const stages = ['load', 'retrieve', 'generate', 'verify'];
-    const generating = (answer: string | null, reasoning: number | null) => ({
-      state: 'running',
-      policy: null,
-      progress: { stage: 'generate', stages, turn: 1, max_turns: 4, answer, reasoning },
-    });
-    serve([
-      generating(null, 1200),
-      generating('Here you go.\n\n```rego\npackage harbour', 1200),
-      generating('Here you go.\n\n```rego\npackage harbour.loan\n\nimport rego.v1\n', 1200),
-      { state: 'done', policy: POLICY },
-    ]);
+  it('says how far the model has reasoned before it writes any answer', async () => {
+    serve([generating(null, 1200)]);
     renderRun();
 
-    expect(await screen.findByText(/The model is reasoning: 1,200 characters so far/)).toBeInTheDocument();
+    const thinking = await screen.findByRole('status', { name: 'The model is reasoning' });
+    expect(thinking).toHaveTextContent('1,200 characters so far');
     expect(editor()).toBeNull();
-    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
-    await waitFor(() => expect(editor()?.textContent).toContain('package harbour'));
-    expect(editor()?.textContent).toContain('Here you go.');
+  });
+
+  it('types the new part of the answer out between polls, with a caret at its end', async () => {
+    fakeFrames();
+    serve([generating(ANSWER), generating(ANSWER + MORE)]);
+    renderRun();
+    await waitFor(() => expect(editor()?.textContent).toBe(ANSWER)); // what is there on opening shows at once
     expect(editor()?.getAttribute('contenteditable')).toBe('false');
+    expect(caret()).not.toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS)); // the next poll brings more
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS / 3));
+    expect(shown()).toBeGreaterThan(ANSWER.length);
+    expect(shown()).toBeLessThan((ANSWER + MORE).length);
+
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
-    await waitFor(() => expect(editor()?.textContent).toContain('import rego.v1'));
+    expect(editor()?.textContent).toBe(ANSWER + MORE);
+  });
+
+  it('shows the whole policy at once when the run is done, even in the middle of typing', async () => {
+    fakeFrames();
+    serve([generating(ANSWER), generating(ANSWER + MORE), { state: 'done', policy: POLICY }]);
+    renderRun();
+    await waitFor(() => expect(editor()?.textContent).toBe(ANSWER));
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS / 3));
+    expect(shown()).toBeLessThan((ANSWER + MORE).length);
+
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS * (2 / 3)));
 
     expect(await screen.findByText('Done')).toBeInTheDocument();
     expect(editor()?.textContent).toContain('default allow := false');
     expect(editor()?.textContent).not.toContain('Here you go.');
+    expect(caret()).toBeNull();
+  });
+
+  it('shows the answer without typing or a caret to a reviewer who asks for reduced motion', async () => {
+    const listeners = { addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query, ...listeners }));
+    fakeFrames();
+    serve([generating(ANSWER), generating(ANSWER + MORE)]);
+    renderRun();
+    await waitFor(() => expect(editor()?.textContent).toBe(ANSWER));
+
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+
+    expect(editor()?.textContent).toBe(ANSWER + MORE);
+    expect(caret()).toBeNull();
   });
 
   it('says why a run failed and still shows its norm documents', async () => {

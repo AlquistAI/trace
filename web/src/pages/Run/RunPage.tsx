@@ -1,12 +1,13 @@
 /**
  * One run ("/runs/:id"): its status while the pipeline runs (the stage, and the model turn while it generates, with
- * the answer so far in a read-only editor that follows its end), then the policy in an editor on the left (to edit, save, re-verify and download once the run is over) and the norm
- * documents with line numbers on the right, with a resizable divider between them.
+ * the answer so far typed out in a read-only editor that follows its end, or how far the model has reasoned before
+ * it answers), then the policy in an editor on the left (to edit, save, re-verify and download once the run is over)
+ * and the norm documents with line numbers on the right, with a resizable divider between them.
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { ArrowLeft } from 'lucide-react';
 import { api } from '../../api/client';
 import type { RunDetail } from '../../api/types';
@@ -61,6 +62,53 @@ const Center = styled.div`
   justify-content: center;
   gap: 12px;
   color: ${({ theme }) => theme.colors.mutedText};
+`;
+
+const pulse = keyframes`
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  40% { opacity: 1; transform: scale(1); }
+`;
+
+const Thinking = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: ${({ theme }) => theme.borders.default};
+  background: ${({ theme }) => theme.colors.white};
+  box-shadow: ${({ theme }) => theme.shadows.sm};
+  font-size: 13px;
+
+  b {
+    font-family: ${({ theme }) => theme.fonts.heading};
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  span[aria-hidden] {
+    display: inline-flex;
+    gap: 4px;
+  }
+  span[aria-hidden] i {
+    width: 7px;
+    height: 7px;
+    background: ${({ theme }) => theme.colors.accent};
+    animation: ${pulse} 1.2s ease-in-out infinite;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+  span[aria-hidden] i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  span[aria-hidden] i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  output {
+    font-family: ${({ theme }) => theme.fonts.mono};
+    font-variant-numeric: tabular-nums;
+    color: ${({ theme }) => theme.colors.mutedText};
+  }
 `;
 
 const BackLink = styled(Link)`
@@ -168,14 +216,24 @@ export default function RunPage() {
               policy={run.progress.answer}
               documents={run.documents}
               onCite={(c) => setCite((prev) => ({ ...c, nonce: (prev?.nonce ?? 0) + 1 }))}
-              follow
+              streaming
             />
+          ) : isActive(run.state) && run.progress?.reasoning ? (
+            <Center>
+              <Thinking role="status" aria-label="The model is reasoning">
+                <span aria-hidden>
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <b>Reasoning</b>
+                <output>{run.progress.reasoning.toLocaleString('en-US')} characters so far</output>
+              </Thinking>
+            </Center>
           ) : isActive(run.state) ? (
             <Center>
               <Spinner $size={20} />
-              {run.progress?.reasoning
-                ? `The model is reasoning: ${run.progress.reasoning.toLocaleString('en-US')} characters so far…`
-                : 'Generating the policy…'}
+              Generating the policy…
             </Center>
           ) : (
             <Center>No policy in this run.</Center>

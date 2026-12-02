@@ -3,13 +3,15 @@
  * `onChange` is given (each edit reports the whole text); read only otherwise. A new `policy` from outside (a saved
  * version) replaces the text only when it differs, so saving keeps the cursor and the undo history.
  * Citations are clickable (see citations.ts); a click hands the cited lines to `onCite`.
+ * With `streaming` (an answer the model is still writing), each new `policy` is typed out after what is shown, with a
+ * caret at the end kept in view (see typewriter.ts); to a reviewer who asks for reduced motion it shows at once.
  *
  * The view is made and kept in step in layout effects, so the editor is in the DOM, with the current text and
  * citations, in the same commit as the rest of the page: never a frame (or a test assertion) without it.
  */
 import { useLayoutEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
@@ -17,6 +19,11 @@ import { classHighlighter } from '@lezer/highlight';
 import type { CitationMap, DocumentInfo } from '../../api/types';
 import { citations, revealLine, updateCitations, type OpenedCitation } from './citations';
 import { rego } from './rego';
+import { typeTo, typewriter } from './typewriter';
+
+const blink = keyframes`50% { opacity: 0; }`;
+
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 const Host = styled.div`
   flex: 1;
@@ -74,6 +81,15 @@ const Host = styled.div`
     font-style: normal;
     cursor: help;
   }
+  .cm-typing-caret {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.15em;
+    margin-left: 1px;
+    vertical-align: text-bottom;
+    background: ${({ theme }) => theme.colors.accent};
+    animation: ${blink} 1s step-end infinite;
+  }
   .cm-rule-focus {
     background: rgba(250, 204, 21, 0.28);
   }
@@ -102,13 +118,13 @@ interface Props {
   onCite?: (c: OpenedCitation) => void;
   /** A policy line to take the reviewer to; a new `nonce` goes there again. */
   reveal?: { line: number; nonce: number } | null;
-  /** Keep the end of the text in view as it grows (an answer the model is still writing). */
-  follow?: boolean;
+  /** The text is an answer the model is still writing: type each new part out and keep the end in view. */
+  streaming?: boolean;
 }
 
 const NO_DOCUMENTS: DocumentInfo[] = [];
 
-export default function PolicyEditor({ policy, onChange, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null, follow = false }: Props) {
+export default function PolicyEditor({ policy, onChange, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null, streaming = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onCiteRef = useRef(onCite);
@@ -116,6 +132,7 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
   const changed = useRef(onChange);
   changed.current = onChange;
   const editable = onChange !== undefined;
+  const typing = streaming && !prefersReducedMotion();
 
   useLayoutEffect(() => {
     const editor = new EditorView({
@@ -133,6 +150,7 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
           EditorView.lineWrapping,
           citations((c) => onCiteRef.current?.(c)),
           EditorView.updateListener.of((u) => u.docChanged && changed.current?.(u.state.doc.toString())),
+          typing ? typewriter() : [],
         ],
       }),
     });
@@ -142,14 +160,15 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
       editor.destroy();
     };
     // not on `policy`: the text follows it below without a new view
-  }, [editable]);
+  }, [editable, typing]);
 
   useLayoutEffect(() => {
     const v = view.current;
     if (!v || v.state.doc.toString() === policy) return;
+    if (typing) return v.dispatch({ effects: typeTo.of(policy) });
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
-    if (follow) v.scrollDOM.scrollTop = v.scrollDOM.scrollHeight;
-  }, [policy, follow]);
+    if (streaming) v.scrollDOM.scrollTop = v.scrollDOM.scrollHeight;
+  }, [policy, streaming, typing]);
 
   useLayoutEffect(() => {
     if (view.current) updateCitations(view.current, { map: citationMap, documents });
