@@ -8,6 +8,8 @@ public examples, sending failures back to the model for up to four turns. Then i
 the norm text. In the review web you see the policy next to the numbered norm documents. A click on a citation
 opens and highlights the cited lines. You can edit the policy, re-verify it and download it.
 
+![The pipeline: a norm pack and task are loaded, the relevant clauses retrieved, the LLM writes a cited policy in up to four turns checked by OPA, each citation is verified, and the result is reviewed in the web; trace eval optionally scores it on hidden tests](docs/img/pipeline.svg)
+
 ![The review screen: the policy with clickable citations on the left, the cited lines of the norm document highlighted on the right](docs/review-screen.png)
 
 Licensed under Apache-2.0. Words such as norm pack, task, policy, rule and citation are defined in
@@ -63,6 +65,9 @@ uv run trace eval runs/                                                # solve r
 ```
 
 `trace --help` lists every command and option.
+
+To bring your own norms, see [Writing your own norm pack](docs/norm-packs.md): the folder layout, the task files
+and how to upload a pack in the web.
 
 ## Connecting your LLM
 

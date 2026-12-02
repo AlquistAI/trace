@@ -64,3 +64,17 @@ def test_docker_compose_file_is_valid_and_publishes_the_app_on_port_8000():
     assert result.returncode == 0, result.stderr
     service = json.loads(result.stdout)['services']['trace']
     assert [p['published'] for p in service['ports']] == ['8000']
+
+
+def test_every_image_and_local_link_in_the_docs_exists():
+    for page in [REPO / 'README.md', *(REPO / 'docs').glob('*.md')]:
+        for target in re.findall(r'\]\(([^)#\s]+)(?:#[^)]*)?\)', page.read_text(encoding='utf-8')):
+            if not target.startswith(('http://', 'https://')):
+                assert (page.parent / target).exists(), f'{page.name} links to a missing {target}'
+
+
+def test_the_norm_pack_guide_names_every_file_the_model_sees():
+    from alquist_trace.packs import VISIBLE
+
+    guide = (REPO / 'docs' / 'norm-packs.md').read_text(encoding='utf-8')
+    assert [f for f in VISIBLE if f'`{f}`' not in guide] == []

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <style>
+    .t { font-size: 14px; font-weight: 600; fill: #0f172a; }
+    .s { font-size: 11.5px; fill: #475569; }
+    .m { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; fill: #0f172a; }
+    .h { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; fill: #94a3b8; }
+    .tree { stroke: #cbd5e1; stroke-width: 1.4; fill: none; }
+    .seen { fill: #eff6ff; stroke: #3b82f6; }
+    .hide { fill: #f8fafc; stroke: #94a3b8; stroke-dasharray: 5 4; }
+    .meta { fill: #ffffff; stroke: #cbd5e1; }
+  </style>
+  <rect x="0.5" y="0.5" width="759" height="399" rx="14" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="24" y="34" class="t">my_pack/</text>
+
+  <!-- tree lines -->
+  <path class="tree" d="M34,42 V250 M34,66 H52 M34,126 H52 M34,250 H52"/>
+  <path class="tree" d="M66,262 V372 M66,280 H84"/>
+
+  <!-- pack.json -->
+  <rect x="56" y="52" width="250" height="28" rx="8" class="seen"/>
+  <text x="68" y="71" class="m">pack.json</text>
+  <text x="318" y="64" class="s">id, organisation, title,</text>
+  <text x="318" y="79" class="s">docs: the norm documents in reading order</text>
+
+  <!-- docs -->
+  <rect x="56" y="92" width="250" height="132" rx="8" class="seen"/>
+  <text x="68" y="112" class="m">docs/</text>
+  <text x="84" y="134" class="m">01_equipment_policy.md</text>
+  <text x="84" y="156" class="m">02_definitions.md</text>
+  <text x="84" y="178" class="m">03_memo_2026_05.md</text>
+  <text x="68" y="208" class="s">written by the organisation</text>
+  <text x="318" y="134" class="s">norm documents, Markdown;</text>
+  <text x="318" y="149" class="s">citations point to their line numbers</text>
+  <text x="318" y="174" class="s">definitions go into the prompt in full</text>
+
+  <!-- tasks -->
+  <text x="56" y="255" class="m">tasks/t1_loan/</text>
+  <rect x="88" y="266" width="218" height="94" rx="8" class="seen"/>
+  <text x="100" y="285" class="m">task.md</text>
+  <text x="100" y="305" class="m">task.json</text>
+  <text x="100" y="325" class="m">input_schema.json</text>
+  <text x="100" y="345" class="m">examples.json</text>
+  <text x="318" y="292" class="s">statement, output contract,</text>
+  <text x="318" y="307" class="s">input schema, public examples</text>
+
+  <rect x="88" y="366" width="218" height="24" rx="8" class="hide"/>
+  <text x="100" y="383" class="h">tests.json, any other file</text>
+  <text x="318" y="383" class="s">optional, hidden: only trace eval reads them</text>
+
+  <!-- legend -->
+  <rect x="566" y="22" width="16" height="12" rx="3" class="seen"/>
+  <text x="590" y="33" class="s">the model sees it</text>
+  <rect x="566" y="44" width="16" height="12" rx="3" class="hide"/>
+  <text x="590" y="55" class="s">never shown to the model</text>
+</svg>
