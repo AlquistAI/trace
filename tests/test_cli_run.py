@@ -133,7 +133,7 @@ def test_single_steps_run_on_their_own(tmp_path):
 
     assert cli.main(['generate', str(run_dir)]) == 0
     assert (run_dir / 'policy.rego').read_text(encoding='utf-8') == POLICY
-    assert (run_dir / 'stages' / '02-generate.json').is_file()
+    assert (run_dir / 'stages' / '03-generate.json').is_file()
 
 
 def test_an_answer_without_a_policy_leaves_no_policy_file(tmp_path, monkeypatch):
@@ -148,7 +148,7 @@ def test_an_answer_without_a_policy_leaves_no_policy_file(tmp_path, monkeypatch)
 
     assert (run_dir / 'answer.md').read_text(encoding='utf-8') == 'I would need more information.'
     assert not (run_dir / 'policy.rego').exists()
-    record = json.loads((run_dir / 'stages' / '02-generate.json').read_text(encoding='utf-8'))
+    record = json.loads((run_dir / 'stages' / '03-generate.json').read_text(encoding='utf-8'))
     assert record['data']['has_policy'] is False
 
 

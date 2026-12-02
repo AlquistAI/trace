@@ -1,7 +1,7 @@
 """The prompt for one task, and how the policy is read back from the model's answer.
 
-One user message holds every norm document with line numbers, the task statement, the input schema, the public
-examples and the output contract. Hidden tests are never part of it.
+One user message holds the norm documents with line numbers (all of them, or the parts retrieved for the task),
+the task statement, the input schema, the public examples and the output contract. Hidden tests are never part of it.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+from .citations import rego as citations
 from .citations.numbered import numbered_documents
 from .packs import Task
 
@@ -22,8 +23,8 @@ TEMPLATE = """Implement part of the norms of {organisation} as an OPA Rego polic
 
 # Norm documents
 
-These {n_docs} documents are the complete, current norms. Each line starts with its line number. Later documents
-may amend earlier ones, and definitions apply to every document unless one states otherwise.
+{documents_note}
+Later documents may amend earlier ones, and definitions apply to every document unless one states otherwise.
 
 {documents}
 
@@ -56,6 +57,22 @@ The policy's `input` conforms to this JSON Schema:
   external call; the date to treat as today is in the input.
 - Helper rules and functions are allowed.
 
+# Citations
+
+Directly above each rule that implements a norm, put one comment line per clause it relies on:
+
+{citation_syntax}
+
+The document is the file name of a norm document, the line numbers are those shown in front of its lines (write
+one line as `12-12`), and the quoted text is copied word for word from those lines. When a rule relies on a
+definition, an amendment or an exception, cite that too. Defaults and helper rules need no citation. For example:
+
+```rego
+# [[policy.md:15-15]] "A loan shall not exceed 14 calendar days."
+# [[amendment.md:4-5]] "the limit in clause 2.1 is raised to 21 calendar days"
+max_days := 21
+```
+
 Reply with the complete policy in a single ```rego code block."""
 
 # a one-page Rego v1 summary written from the OPA documentation, part of every prompt
@@ -85,14 +102,26 @@ def _rules(task: Task) -> str:
     return '\n'.join(lines)
 
 
-def build_messages(task: Task) -> list[dict]:
-    """Chat messages (system, user) for one task."""
+FULL_NOTE = 'These {n} documents are the complete, current norms. Each line starts with its line number.'
+EXCERPTS_NOTE = (
+    'These are the parts of the norms retrieved for this task; documents marked shown="all" are complete. Each line\n'
+    'starts with its line number in the full document, and lines left out are marked.'
+)
+
+
+def build_messages(task: Task, excerpts: str | None = None) -> list[dict]:
+    """Chat messages (system, user) for one task: with every norm document in full, or with `excerpts`, the
+    retrieved parts of them (retrieval.excerpts)."""
     # packs mark their organisation as '(fictional)'; that remark is not part of the name the norms use
     organisation = re.sub(r'\s*\([^)]*fictional[^)]*\)', '', task.pack.get('organisation', 'the organisation'))
-    documents = numbered_documents([(f'{i:02d}', d.name, d.lines) for i, d in enumerate(task.documents, 1)])
+    if excerpts is None:
+        documents = numbered_documents([(f'{i:02d}', d.name, d.lines) for i, d in enumerate(task.documents, 1)])
+        note = FULL_NOTE.format(n=len(task.documents))
+    else:
+        documents, note = excerpts, EXCERPTS_NOTE
     user = TEMPLATE.format(
         organisation=organisation,
-        n_docs=len(task.documents),
+        documents_note=note,
         documents=documents,
         statement=task.statement.strip(),
         schema=json.dumps(task.schema, indent=1),
@@ -100,6 +129,7 @@ def build_messages(task: Task) -> list[dict]:
         rego_card=REGO_CARD,
         package=task.package,
         rules=_rules(task),
+        citation_syntax=citations.SYNTAX,
     )
     return [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': user}]
 
