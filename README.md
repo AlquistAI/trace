@@ -12,6 +12,17 @@ opens and highlights the cited lines. You can edit the policy, re-verify it and 
 
 ![The review screen: the policy with clickable citations on the left, the cited lines of the norm document highlighted on the right](docs/review-screen.png)
 
+## Results
+
+One run over an external benchmark of **105 tasks** in 21 norm packs, scored on hidden tests the model never sees
+(`gpt-6.1-terra`, default settings):
+
+| Solved | Valid citations | First turn | Cost | Time per task |
+|---|---|---|---|---|
+| **103 / 105 (98 %)** | **98 %** of cited rules | 95 of 105 tasks | **≈ 3 USD** in total | median **55 s** |
+
+Details, the two misses and caveats: [`docs/results.md`](docs/results.md).
+
 Licensed under Apache-2.0. Words such as norm pack, task, policy, rule and citation are defined in
 [GLOSSARY.md](GLOSSARY.md).
 
@@ -156,8 +167,6 @@ or a folder of packs, for example a checkout of a benchmark in the same format. 
 ```bash
 uv run trace eval runs/ --packs ../benchmark/packs
 ```
-
-Results of one run over a 105-task benchmark (98 % solved, about 3 USD): [`docs/results.md`](docs/results.md).
 
 ## Linking output to source lines
 
