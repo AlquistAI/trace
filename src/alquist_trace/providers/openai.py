@@ -3,6 +3,7 @@
 LLM_BASE_URL   e.g. http://localhost:8000/v1 for vLLM, or a router; unset = api.openai.com
 LLM_API_KEY    the key of that endpoint (falls back to OPENAI_API_KEY)
 LLM_MODEL      the model name the endpoint knows
+LLM_TIMEOUT    seconds to wait for one answer (default 1800: local models that think can take many minutes)
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ class OpenAIProvider:
         key = setting('LLM_API_KEY', api_key, required=False) or os.environ.get('OPENAI_API_KEY')
         if not key and not base_url:
             raise ProviderError('LLM_API_KEY is not set (only a custom LLM_BASE_URL, e.g. a local server, may go without one)')
-        self.client = openai.OpenAI(base_url=base_url, api_key=key or 'none')
+        timeout = float(setting('LLM_TIMEOUT', required=False) or 1800)
+        self.client = openai.OpenAI(base_url=base_url, api_key=key or 'none', timeout=timeout, max_retries=1)
         self.temperature = temperature
 
     def complete(self, messages: list[dict]) -> Reply:
