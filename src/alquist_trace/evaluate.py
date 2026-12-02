@@ -6,7 +6,8 @@ output types come from the norm pack, never from the run folder, so a pack outsi
 benchmark checkout) is found by path.
 
 Citation validity is the share of cited rules whose citation map status (citations.json, from the verify stage) is
-valid or repaired; uncited rules don't count. Without citations.json the map is built from the policy.
+valid or repaired; uncited rules don't count. Without citations.json, or when it is the map of another policy version
+(an edit saved in the review web but not re-verified), the map is built from the current policy.
 
 Status of a run: pass, wrong (some test gives a wrong value or fails), compile_error, wrong_package, no_policy.
 """
@@ -23,6 +24,7 @@ from pathlib import Path
 
 from . import opa
 from .citations.rego import citation_map
+from .files import current_version, read_json
 from .packs import PackError, read_task
 
 BUNDLED_PACKS = opa.REPO / 'packs'
@@ -216,9 +218,10 @@ def score_policy(policy: str | None, task: HiddenTask) -> dict:
 
 
 def citation_counts(run_dir: Path, policy: str | None) -> dict:
-    if (run_dir / 'citations.json').is_file():
-        rules = json.loads((run_dir / 'citations.json').read_text(encoding='utf-8'))['rules']
-    elif policy is not None:
+    stored = read_json(run_dir / 'citations.json') if (run_dir / 'citations.json').is_file() else None
+    if stored is not None and stored.get('version', 1) == current_version(run_dir):
+        rules = stored['rules']
+    elif policy is not None:  # no map, or the map of another version (an edit saved but not re-verified)
         rules = citation_map(policy, {d.name: d.lines for d in read_task(run_dir / 'input').documents})
     else:
         rules = []

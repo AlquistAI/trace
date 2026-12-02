@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from alquist_trace import cli
+from alquist_trace.api import jobs
 
 from .conftest import DEMO
 from .test_citations import CITED
@@ -151,3 +152,12 @@ def test_the_report_shows_solve_rate_and_citation_validity_per_task_and_overall(
     assert re.search(r'tiny_orders\s+t2_total\s+2\s+1\s+50 %\s+0/0\s+-', table)
     assert re.search(r'overall\s+3\s+2\s+67 %\s+1/1\s+100 %', table)
     assert 'empty: error' in table
+
+
+def test_citation_validity_is_that_of_the_current_policy_version_after_a_saved_edit(tmp_path, opa_binary, capsys):
+    run = make_run(tmp_path / 'run', REFERENCE)  # verified: every rule uncited
+    jobs.save_policy(run, CITED)  # the reviewer's edit, not re-verified
+
+    report = evaluate(capsys, run)
+
+    assert (report['overall']['valid_cited_rules'], report['overall']['cited_rules']) == (3, 5)
