@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 
+from .citations import rego as citations
 from .citations.numbered import numbered_documents
 from .packs import Task
 
@@ -52,6 +53,22 @@ The policy's `input` conforms to this JSON Schema:
 - Read only `input`. Do not use `data` (except your own rules), `http.send`, `time.now_ns`, `rand.*` or any other
   external call; the date to treat as today is in the input.
 - Helper rules and functions are allowed.
+
+# Citations
+
+Directly above each rule that implements a norm, put one comment line per clause it relies on:
+
+{citation_syntax}
+
+The document is the file name of a norm document, the line numbers are those shown in front of its lines (write
+one line as `12-12`), and the quoted text is copied word for word from those lines. When a rule relies on a
+definition, an amendment or an exception, cite that too. Defaults and helper rules need no citation. For example:
+
+```rego
+# [[policy.md:15-15]] "A loan shall not exceed 14 calendar days."
+# [[amendment.md:4-5]] "the limit in clause 2.1 is raised to 21 calendar days"
+max_days := 21
+```
 
 Reply with the complete policy in a single ```rego code block."""
 
@@ -105,6 +122,7 @@ def build_messages(task: Task, excerpts: str | None = None) -> list[dict]:
         examples=_examples(task),
         package=task.package,
         rules=_rules(task),
+        citation_syntax=citations.SYNTAX,
     )
     return [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': user}]
 

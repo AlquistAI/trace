@@ -5,10 +5,10 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
 ## Layout
 
 - `src/alquist_trace/`: the Python package. `pipeline/` runs the stages of `config/pipeline.yaml` as a graph on a run
-  folder; `steps/` are the stages (load, retrieve, generate); `packs.py` reads norm packs in the NormRego format;
-  `retrieval.py` is the hybrid search over the norm documents; `prompt.py` builds the prompt; `opa.py` runs OPA;
-  `providers/` are the LLM providers; `citations/` is the quote matcher; `api/` is the FastAPI backend; `cli.py` is
-  the `trace` command.
+  folder; `steps/` are the stages (load, retrieve, generate, verify); `packs.py` reads norm packs in the NormRego
+  format; `retrieval.py` is the hybrid search over the norm documents; `prompt.py` builds the prompt; `opa.py` runs
+  OPA; `providers/` are the LLM providers; `citations/` is the quote matcher and the citation check of a policy;
+  `api/` is the FastAPI backend; `cli.py` is the `trace` command.
 - `packs/`: bundled norm packs (fictional). Hidden files of a task (`reference.rego`, `tests.json`) never reach a run.
 - `tests/`: pytest, no network. `web/`: React + Vite review app, Vitest tests next to the components.
 

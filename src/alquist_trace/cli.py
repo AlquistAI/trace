@@ -4,6 +4,7 @@
   trace load PACK TASK RUN_DIR                                       only load: the inputs into RUN_DIR/input/
   trace retrieve RUN_DIR                                             only retrieve: the clauses for the task -> retrieval.json
   trace generate RUN_DIR [--provider NAME] [--dry-run]               only generate: prompt, answer, policy.rego
+  trace verify RUN_DIR                                               only verify: the citations of policy.rego
 
 PACK is a norm pack folder (e.g. packs/demo_equipment_harbourlight), TASK a task id in it (e.g. t1_loan).
 Without --run-dir a run goes to $TRACE_STORAGE (default ./runs)/<time>-<task>. --dry-run writes the prompt and
@@ -57,6 +58,8 @@ def parser() -> argparse.ArgumentParser:
     g = sub.add_parser('generate', help='only generate: prompt, answer and policy.rego in RUN_DIR')
     g.add_argument('run_dir', type=Path)
     model_options(g)
+    v = sub.add_parser('verify', help='only verify: check the citations of RUN_DIR/policy.rego -> citations.json')
+    v.add_argument('run_dir', type=Path)
     return ap
 
 
