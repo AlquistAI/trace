@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 from . import opa
+from .evaluate import same
 from .packs import Task
 from .prompt import extract_rego
 
@@ -46,28 +47,7 @@ def _problems(task: Task, policy: str, example: dict) -> list[str]:
         name, expected = output['name'], example['expected'][output['name']]
         if name not in got:
             out.append(f'{name}: undefined, expected {json.dumps(expected)}')
-        elif not _same(got[name], expected, output['type']):
+        elif not same(got[name], expected, output):
             out.append(f'{name}: got {json.dumps(got[name])}, expected {json.dumps(expected)}')
     return out
 
-
-def _same(got, expected, kind) -> bool:
-    """Equal as values of the output type: a set ignores order (OPA returns a set as a list)."""
-    if isinstance(kind, str) and kind.startswith('set') and isinstance(got, list) and isinstance(expected, list):
-        return sorted(map(_canonical, got)) == sorted(map(_canonical, expected))
-    return _canonical(got) == _canonical(expected)
-
-
-def _canonical(value) -> str:
-    return json.dumps(_numbers(value), sort_keys=True)
-
-
-def _numbers(value):
-    """`value` with every whole float as an int, so 1 and 1.0 compare equal (True and 1 stay different)."""
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, list):
-        return [_numbers(v) for v in value]
-    if isinstance(value, dict):
-        return {k: _numbers(v) for k, v in value.items()}
-    return value

@@ -173,6 +173,12 @@ def _equal(a, b) -> bool:
     return a == b
 
 
+def same(got, expected, entry: dict) -> bool:
+    """`got` equals `expected` as values of the output `entry` of task.json: sets and unordered arrays ignore order,
+    numbers compare with a small tolerance."""
+    return _equal(_normalize(got, entry), _normalize(expected, entry))
+
+
 def mismatches(got: dict | str, expected: dict, outputs: dict[str, dict]) -> list[str]:
     """How one case's outputs differ from the expected ones; empty when the case passes."""
     if isinstance(got, str):

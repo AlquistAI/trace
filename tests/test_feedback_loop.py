@@ -4,6 +4,8 @@ up to four turns. Hidden tests never reach a prompt.
 """
 
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 
@@ -74,6 +76,25 @@ def test_a_wrong_result_on_a_public_example_gets_feedback_naming_the_example(tmp
     assert '- Example 2: allow: got true, expected false' in message
     assert 'Example 1' not in message
     assert generated(run_dir)['turns'] == 2 and generated(run_dir)['passed'] is True
+
+
+def test_public_examples_compare_as_the_hidden_tests_do_unordered_arrays_and_close_numbers_pass(tmp_path):
+    pack = tmp_path / 'orders'
+    shutil.copytree(Path(__file__).parent / 'fixtures' / 'packs' / 'orders', pack)
+    examples = pack / 'tasks' / 't2_total' / 'examples.json'
+    two_items = {'items': [{'sku': 'a', 'qty': 1, 'price': 3}, {'sku': 'b', 'qty': 2, 'price': 1}]}
+    examples.write_text(json.dumps([{'input': two_items, 'expected': {'total': 5, 'skus': ['a', 'b']}}]), encoding='utf-8')
+    # skus is an array<string> "in any order"; the total is off by far less than evaluation tolerates
+    Scripted.answers = [
+        'package tiny.orders.total\n\n'
+        'total := sum([t | some item in input.items; t := item.qty * item.price]) + 0.0000001\n\n'
+        'skus := ["b", "a"]\n'
+    ]
+
+    assert cli.main(['run', str(pack), 't2_total', '--run-dir', str(tmp_path / 'run')]) == 0
+
+    assert len(Scripted.calls) == 1
+    assert generated(tmp_path / 'run')['passed'] is True
 
 
 def test_a_policy_in_the_wrong_package_gets_feedback_naming_both_packages(tmp_path):
