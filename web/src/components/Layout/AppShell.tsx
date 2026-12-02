@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
-import { ScrollText } from 'lucide-react';
+import { FileSearch } from 'lucide-react';
 
 /** Green brand band on top with the product name, full-height content below. */
 const Shell = styled.div`
@@ -73,7 +73,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     <Shell>
       <Nav>
         <Brand to="/">
-          <ScrollText size={22} />
+          <FileSearch size={22} />
           Alquist Trace
         </Brand>
         <div id={NAV_SLOT_ID} style={{ marginLeft: 'auto', display: 'flex', gap: 8 }} />
