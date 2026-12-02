@@ -7,7 +7,7 @@ const BASE = '/api';
 export class HttpError extends Error {
   constructor(
     readonly status: number,
-    detail: string,
+    readonly detail: string,
   ) {
     super(`${status}: ${detail}`);
   }

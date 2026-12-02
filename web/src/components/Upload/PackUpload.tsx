@@ -1,15 +1,25 @@
 /**
- * Upload of a norm pack folder: drop it on the zone or choose it, check the listed files, upload.
+ * Upload of a norm pack folder: drop it on the zone or choose it, check the listed files, upload. The zone then shows
+ * the upload going (at least MIN_BUSY_MS, so a fast one is seen too), its confirmation or why it failed.
  */
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import styled from 'styled-components';
-import { FileText, FolderUp, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileText, FolderUp, Upload, X } from 'lucide-react';
 import Button from '../ui/Button';
+import Spinner from '../ui/Spinner';
 import { filesFromDrop, formatSize, isJunk, pathOf } from './files';
 
+/** The shortest time the uploading state shows: a faster upload would pass unseen. */
+export const MIN_BUSY_MS = 600;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 interface Props {
-  /** Called with the chosen files, each named by its path in the folder. Should throw on failure. */
-  onUpload: (files: File[]) => Promise<void>;
+  /**
+   * Called with the chosen files, each named by its path in the folder. Resolves to the confirmation the zone shows,
+   * throws with the message it shows on failure.
+   */
+  onUpload: (files: File[]) => Promise<string>;
   disabled?: boolean;
 }
 
@@ -138,10 +148,21 @@ const Footer = styled.div`
   gap: 12px;
 `;
 
-const ErrorText = styled.div`
-  flex: 1;
-  color: ${({ theme }) => theme.colors.danger};
+const Note = styled.div<{ $tone: 'ok' | 'error' | 'busy' }>`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 620px;
+  padding: 8px 12px;
+  border: 2px solid
+    ${({ $tone, theme }) => ($tone === 'ok' ? theme.colors.accent : $tone === 'error' ? theme.colors.danger : theme.colors.gray)};
+  background: ${({ theme }) => theme.colors.white};
+  color: ${({ $tone, theme }) => ($tone === 'error' ? theme.colors.danger : theme.colors.text)};
   font-size: 13px;
+  text-align: left;
+  span {
+    flex: 1;
+  }
 `;
 
 /** A file input that picks a whole folder (all browsers support the non-standard attribute). */
@@ -153,11 +174,13 @@ export default function PackUpload({ onUpload, disabled = false }: Props) {
   const [staged, setStaged] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
 
   // a new folder replaces the one chosen before: a pack is one folder
   const choose = (files: File[]) => {
     setStaged(files.filter((f) => !isJunk(pathOf(f))).sort((a, b) => pathOf(a).localeCompare(pathOf(b))));
     setError(null);
+    setDone(null);
   };
 
   const onInput = (e: ChangeEvent<HTMLInputElement>) => {
@@ -176,14 +199,15 @@ export default function PackUpload({ onUpload, disabled = false }: Props) {
     if (staged.length === 0) return;
     setBusy(true);
     setError(null);
-    try {
-      await onUpload(staged);
+    setDone(null);
+    const [result] = await Promise.allSettled([onUpload(staged), new Promise((r) => setTimeout(r, MIN_BUSY_MS))]);
+    if (result.status === 'fulfilled') {
+      setDone(result.value);
       setStaged([]);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
+    } else {
+      setError((result.reason as Error).message);
     }
+    setBusy(false);
   };
 
   const off = busy || disabled;
@@ -209,6 +233,26 @@ export default function PackUpload({ onUpload, disabled = false }: Props) {
         <Button onClick={() => folderInput.current?.click()} disabled={off}>
           <FolderUp size={16} /> Choose folder
         </Button>
+        {busy && (
+          <Note $tone="busy" aria-live="polite">
+            <Spinner $size={14} />
+            <span>Uploading {plural(staged.length, 'file')}…</span>
+          </Note>
+        )}
+        {done && (
+          <Note $tone="ok" role="status">
+            <CheckCircle2 size={16} />
+            <span>{done}</span>
+            <IconBtn onClick={() => setDone(null)} aria-label="Dismiss">
+              <X size={14} />
+            </IconBtn>
+          </Note>
+        )}
+        {error && (
+          <Note $tone="error" role="alert">
+            <span>{error}</span>
+          </Note>
+        )}
         <Hidden type="file" multiple ref={(el) => { folderInput.current = el; pickFolder(el); }} onChange={onInput} disabled={off} aria-label="Choose a norm pack folder" tabIndex={-1} />
       </Zone>
 
@@ -235,7 +279,6 @@ export default function PackUpload({ onUpload, disabled = false }: Props) {
             ))}
           </List>
           <Footer>
-            {error && <ErrorText role="alert">The norm pack could not be uploaded: {error}</ErrorText>}
             <Button variant="primary" onClick={upload} disabled={off}>
               <Upload size={16} /> {busy ? 'Uploading…' : 'Upload norm pack'}
             </Button>

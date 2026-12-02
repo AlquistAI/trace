@@ -6,12 +6,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { Play, Plus, RefreshCw } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, HttpError } from '../../api/client';
 import type { Pack, Run } from '../../api/types';
 import Button from '../../components/ui/Button';
 import Card, { CardLabel } from '../../components/ui/Card';
 import Spinner from '../../components/ui/Spinner';
 import PackUpload from '../../components/Upload/PackUpload';
+import { pathOf } from '../../components/Upload/files';
 import { dotField } from '../../styles/dotField';
 import { isActive, POLL_MS } from '../state';
 import RunList from './RunList';
@@ -145,6 +146,36 @@ const FormError = styled.div`
   font-size: 13px;
 `;
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The id (the pack folder's name) leads: a long title is cut off in the select. */
+const packLabel = (p: Pack) => `${p.id} · ${p.title} (${p.origin})`;
+
+/** FileReader rather than Blob.text(), which jsdom lacks. */
+const readText = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+
+/** The id of the pack in `files`, as the backend takes it: pack.json `id`, else the folder name. */
+async function packIdOf(files: File[]): Promise<string> {
+  const folder = pathOf(files[0] ?? new File([], '')).split('/')[0];
+  const meta = files.find((f) => pathOf(f) === `${folder}/pack.json` || pathOf(f) === 'pack.json');
+  try {
+    const id = meta && JSON.parse(await readText(meta)).id;
+    if (typeof id === 'string' && id) return id;
+  } catch {
+    /* not JSON: the backend would not have got this far */
+  }
+  return folder;
+}
+
+/** A file under the pack's docs/ (its path starts with the pack folder's name). */
+const isNormDocument = (file: File) => /^([^/]+\/)?docs\/./.test(pathOf(file));
+
 export default function HomePage() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('r');
@@ -212,9 +243,25 @@ export default function HomePage() {
   };
 
   const upload = async (files: File[]) => {
-    const added = await api.uploadPack(files);
+    let added: Pack;
+    try {
+      added = await api.uploadPack(files);
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+      if (err.status === 422) throw new Error(`This folder is not a norm pack: ${err.detail}`);
+      if (err.status !== 409) throw new Error(`The norm pack could not be uploaded: ${err.detail}`);
+      // listed afresh: it may have been uploaded since the page loaded
+      const id = await packIdOf(files);
+      const all = await api.listPacks();
+      const there = all.find((p) => p.id === id);
+      if (!there) throw new Error(`The norm pack could not be uploaded: ${err.detail}`);
+      setPacks(all);
+      choosePack(there);
+      return `${there.title} is uploaded already (${there.id}); it is selected above.`;
+    }
     setPacks((old) => [...(old ?? []).filter((p) => p.id !== added.id), added]);
     choosePack(added);
+    return `Uploaded ${added.title}: ${plural(files.filter(isNormDocument).length, 'norm document')}, ${plural(added.tasks.length, 'task')}`;
   };
 
   return (
@@ -242,9 +289,8 @@ export default function HomePage() {
                   <Select aria-label="Norm pack" value={packId} onChange={(e) => choosePack(packs?.find((p) => p.id === e.target.value))}>
                     {packs?.length === 0 && <option value="">No norm pack yet: upload one</option>}
                     {packs?.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                        {p.origin === 'uploaded' ? ' (uploaded)' : ''}
+                      <option key={p.id} value={p.id} title={[p.title, p.organisation].filter(Boolean).join(', ')}>
+                        {packLabel(p)}
                       </option>
                     ))}
                   </Select>

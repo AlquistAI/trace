@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -44,15 +44,24 @@ const detail = (run: object, more: object = {}) => ({
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-/** A backend with PACKS and the runs `runs`; GET /api/runs/{id} answers from `details` (by id); records what is posted. */
-function serve({ runs = [EARLIER] as object[], details = {} as Record<string, object | object[]> } = {}) {
+const MINE = { id: 'mine', title: 'My norms', organisation: '', origin: 'uploaded', tasks: [{ id: 'x', title: 'X task' }] };
+
+/**
+ * A backend with PACKS and the runs `runs`; GET /api/runs/{id} answers from `details` (by id); POST /api/packs answers
+ * `upload` (default: the pack MINE); records what is posted.
+ */
+function serve({
+  runs = [EARLIER] as object[],
+  details = {} as Record<string, object | object[]>,
+  upload = () => json(MINE),
+}: { runs?: object[]; details?: Record<string, object | object[]>; upload?: () => Response } = {}) {
   const posted: { path: string; body: BodyInit | null | undefined }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = String(input);
     if (init?.method === 'POST') {
       posted.push({ path, body: init.body });
       if (path === '/api/runs') return json({ ...EARLIER, id: 'NEW', state: 'queued' });
-      if (path === '/api/packs') return json({ id: 'mine', title: 'My norms', organisation: '', origin: 'uploaded', tasks: [{ id: 'x', title: 'X task' }] });
+      if (path === '/api/packs') return upload();
     }
     if (path === '/api/packs') return json(PACKS);
     if (path === '/api/runs') return json(runs);
@@ -143,20 +152,69 @@ describe('HomePage', () => {
     expect(await screen.findByRole('region', { name: 'Late return fee' })).toBeInTheDocument();
   });
 
-  it('uploads a norm pack folder and selects it', async () => {
+  it('names each norm pack by its id (the folder name) as well as its title, and tells uploaded from bundled', async () => {
+    serve();
+    renderHome();
+    expect(await screen.findByRole('option', { name: 'harbour · Equipment loan norms (bundled)' })).toHaveValue('harbour');
+    expect(screen.getByRole('option', { name: 'travel · Travel norms (uploaded)' })).toHaveValue('travel');
+  });
+
+  it('uploads a norm pack folder, shows that it is uploading, then selects the pack and confirms it', async () => {
     const posted = serve();
     renderHome();
     await screen.findByRole('option', { name: /Travel norms/ }); // the packs are listed before the upload
 
-    const file = new File(['{"id": "mine"}'], 'pack.json', { type: 'application/json' });
-    Object.defineProperty(file, 'webkitRelativePath', { value: 'mine/pack.json' });
-    await userEvent.upload(screen.getByLabelText('Choose a norm pack folder'), file);
+    await chooseFolder(fileAt('mine/pack.json', '{"id": "mine"}'), fileAt('mine/docs/a.md'), fileAt('mine/docs/b.md'));
     expect(screen.getByText('mine/pack.json')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /upload norm pack/i }));
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Norm pack' })).toHaveValue('mine'));
+    // the upload answers at once, yet the uploading state stays long enough to be seen
+    expect(await screen.findByText(/Uploading 3 files/)).toBeInTheDocument();
+    const done = await screen.findByRole('status', {}, { timeout: 2000 });
+    expect(done).toHaveTextContent('Uploaded My norms: 2 norm documents, 1 task');
+    expect(screen.getByRole('combobox', { name: 'Norm pack' })).toHaveValue('mine');
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('x');
     const form = posted.find((p) => p.path === '/api/packs')!.body as FormData;
-    expect((form.get('files') as File).name).toBe('mine/pack.json');
+    expect((form.getAll('files') as File[]).map((f) => f.name)).toEqual(['mine/docs/a.md', 'mine/docs/b.md', 'mine/pack.json']);
+
+    await userEvent.click(within(done).getByRole('button', { name: /dismiss/i }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows in the drop zone why a folder is not a norm pack', async () => {
+    serve({ upload: () => json({ detail: 'pack.json missing' }, 422) });
+    renderHome();
+    await screen.findByRole('option', { name: /Travel norms/ });
+
+    await chooseFolder(fileAt('notes/readme.md'));
+    await userEvent.click(screen.getByRole('button', { name: /upload norm pack/i }));
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 2000 });
+    expect(alert).toHaveTextContent('This folder is not a norm pack: pack.json missing');
+    expect(screen.getByRole('combobox', { name: 'Norm pack' })).toHaveValue('harbour');
+  });
+
+  it('says a norm pack is uploaded already and selects it', async () => {
+    serve({ upload: () => json({ detail: "norm pack 'travel' exists already" }, 409) });
+    renderHome();
+    await screen.findByRole('option', { name: /Travel norms/ });
+
+    await chooseFolder(fileAt('travel_copy/pack.json', '{"id": "travel", "title": "Travel norms"}'), fileAt('travel_copy/docs/a.md'));
+    await userEvent.click(screen.getByRole('button', { name: /upload norm pack/i }));
+
+    const note = await screen.findByRole('status', {}, { timeout: 2000 });
+    expect(note).toHaveTextContent('Travel norms is uploaded already (travel); it is selected above.');
+    expect(screen.getByRole('combobox', { name: 'Norm pack' })).toHaveValue('travel');
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('flights');
   });
 });
+
+function fileAt(path: string, text = 'text') {
+  const file = new File([text], path.split('/').pop()!);
+  Object.defineProperty(file, 'webkitRelativePath', { value: path });
+  return file;
+}
+
+async function chooseFolder(...files: File[]) {
+  await userEvent.upload(screen.getByLabelText('Choose a norm pack folder'), files);
+}
