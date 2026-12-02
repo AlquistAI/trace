@@ -49,7 +49,7 @@ async def generate(inputs, deps) -> Generated:
     messages = build_messages(task, excerpts(task, read_json(retrieval)) if retrieval.is_file() else None)
     write_json(run_dir / 'prompt.json', messages)
     (run_dir / 'prompt.md').write_text(as_markdown(messages), encoding='utf-8')
-    for stale in ('answer.md', 'policy.rego'):  # a repeated step must not leave the previous answer behind
+    for stale in ('answer.md', 'policy.rego', 'check.json', 'citations.json'):  # nor the previous answer, nor its verification
         (run_dir / stale).unlink(missing_ok=True)
     shutil.rmtree(run_dir / 'turns', ignore_errors=True)
     if request.dry_run:

@@ -134,7 +134,8 @@ save it as a new version, re-verify it (compile check, package, public examples,
   turns/NN/               each turn: prompt.json, answer.md, check.json (passed + the feedback sent back)
   answer.md               the last answer
   policy.rego             the current policy
-  citations.json          the citation map: every rule with its citations and their status
+  check.json              the check of the current policy (compile, package, public examples) and its version
+  citations.json          the citation map of that version: every rule with its citations and their status
   stages/NN-<stage>.json  a summary of each stage
   versions/NN.rego        the saved versions once you edit in the web (01 is the generated policy)
 ```

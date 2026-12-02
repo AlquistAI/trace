@@ -4,7 +4,7 @@
   trace load PACK TASK RUN_DIR                                       only load: the inputs into RUN_DIR/input/
   trace retrieve RUN_DIR                                             only retrieve: the clauses for the task -> retrieval.json
   trace generate RUN_DIR [--provider NAME] [--dry-run]               only generate: prompt, up to 4 turns, policy.rego
-  trace verify RUN_DIR                                               only verify: the citations of policy.rego
+  trace verify RUN_DIR                                               only verify: check policy.rego and its citations
   trace eval RUN... [--packs PATH]... [--json]                       score runs on the hidden tests of their pack
 
 PACK is a norm pack folder (e.g. packs/demo_equipment_harbourlight), TASK a task id in it (e.g. t1_loan).
@@ -66,7 +66,9 @@ def parser() -> argparse.ArgumentParser:
     g = sub.add_parser('generate', help='only generate: prompt, up to 4 turns of answer and feedback, policy.rego in RUN_DIR')
     g.add_argument('run_dir', type=Path)
     model_options(g)
-    v = sub.add_parser('verify', help='only verify: check the citations of RUN_DIR/policy.rego -> citations.json')
+    v = sub.add_parser(
+        'verify', help='only verify: check RUN_DIR/policy.rego (compile, package, public examples) and its citations -> check.json, citations.json'
+    )
     v.add_argument('run_dir', type=Path)
     e = sub.add_parser('eval', help='score runs: solve rate on the hidden tests and citation validity')
     e.add_argument('runs', type=Path, nargs='+', help='run folders, or folders of runs')

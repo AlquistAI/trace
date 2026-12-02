@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from ..env import load_env
+from ..files import current_version
 from ..packs import PackError
 from ..pipeline import Config
 from . import catalogue, jobs
@@ -130,7 +131,7 @@ def detail(status: dict, path: Path) -> RunDetail:
         **status,
         documents=[Document(name=p.name, lines=len(p.read_text(encoding='utf-8').splitlines())) for p in jobs.documents(path)],
         policy=jobs.policy(path),
-        version=jobs.version(path),
+        version=current_version(path),
         verification=jobs.verification(path),
     )
 

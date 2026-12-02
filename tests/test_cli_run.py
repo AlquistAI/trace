@@ -155,3 +155,26 @@ def test_an_answer_without_a_policy_leaves_no_policy_file(tmp_path, monkeypatch)
 def test_an_unknown_task_is_reported_with_the_tasks_of_the_pack(tmp_path, capsys):
     assert cli.main(['run', str(DEMO), 'nope', '--run-dir', str(tmp_path / 'run')]) == 2
     assert 't1_loan' in capsys.readouterr().err
+
+
+def test_verify_checks_the_policy_like_the_feedback_loop_and_its_citations(tmp_path, opa_binary, capsys):
+    run_dir = tmp_path / 'run'
+    assert cli.main(['load', str(DEMO), 't1_loan', str(run_dir)]) == 0
+    # example 2 expects violations ["2.3"] (item_value 2500, no approval); a threshold of 3000 lets it through
+    wrong = POLICY.replace('else := 2000', 'else := 3000')
+    (run_dir / 'policy.rego').write_text(wrong, encoding='utf-8')
+    capsys.readouterr()
+
+    assert cli.main(['verify', str(run_dir)]) == 0
+
+    check = json.loads((run_dir / 'check.json').read_text(encoding='utf-8'))
+    assert check['passed'] is False and '- Example 2: violations: got [], expected ["2.3"]' in check['feedback']
+    assert check['version'] == 1
+    assert (run_dir / 'citations.json').is_file()
+    verified = json.loads(capsys.readouterr().out)['stages']['verify']
+    assert verified['passed'] is False and 'Example 2' in verified['feedback']
+
+    (run_dir / 'policy.rego').write_text(POLICY.replace('allow if count', 'allow if count('), encoding='utf-8')
+    assert cli.main(['verify', str(run_dir)]) == 0
+    check = json.loads((run_dir / 'check.json').read_text(encoding='utf-8'))
+    assert check['passed'] is False and 'opa check' in check['feedback']
