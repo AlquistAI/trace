@@ -20,11 +20,17 @@ export interface DocumentInfo {
   lines: number;
 }
 
+/** The verification of the current policy: the check of the last answer and the citation map. */
+export interface Verification {
+  check: { passed: boolean; feedback: string | null } | null;
+  citations: Record<string, unknown> | null;
+}
+
 /** A run with what the review page shows: its norm documents, current policy and verification results. */
 export interface RunDetail extends Run {
   documents: DocumentInfo[];
   policy: string | null;
-  verification: Record<string, unknown> | null;
+  verification: Verification;
 }
 
 export interface TaskInfo {

@@ -53,15 +53,15 @@ def test_bundled_norm_packs_are_listed_with_their_tasks(api):
     assert packs == [
         {
             'id': 'demo_equipment_harbourlight',
-            'title': 'Equipment loan norms',
+            'title': 'Equipment loan and return norms',
             'organisation': 'Harbourlight Studios (fictional)',
             'source': 'bundled',
-            'tasks': [{'id': 't1_loan', 'title': 'Equipment loan check'}],
+            'tasks': [{'id': 't1_loan', 'title': 'Equipment loan check'}, {'id': 't2_return', 'title': 'Equipment return check'}],
         }
     ]
 
 
-def test_a_run_on_a_task_finishes_with_the_policy_and_the_numbered_norm_documents(api):
+def test_a_run_on_a_task_finishes_with_the_policy_and_the_numbered_norm_documents(api, opa_binary):
     created = api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'})
     assert created.status_code == 200
     assert (created.json()['pack'], created.json()['task']) == ('demo_equipment_harbourlight', 't1_loan')
@@ -75,6 +75,10 @@ def test_a_run_on_a_task_finishes_with_the_policy_and_the_numbered_norm_document
     assert run['documents'][1]['lines'] == len(glossary.splitlines())
     text = api.get(f'/api/runs/{run["id"]}/documents/02_definitions.md')
     assert text.headers['content-type'].startswith('text/plain') and text.text == glossary
+
+    assert run['verification']['check'] == {'passed': True, 'feedback': None}  # the reference policy passes the public examples
+    assert run['verification']['citations']['rules']  # the citation map: here every rule is uncited
+    assert {r['status'] for r in run['verification']['citations']['rules']} == {'uncited'}
 
 
 def test_a_run_on_an_unknown_pack_or_task_is_refused_and_leaves_no_run(api):

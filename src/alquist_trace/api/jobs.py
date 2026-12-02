@@ -126,10 +126,12 @@ def policy(path: Path) -> str | None:
     return file.read_text(encoding='utf-8') if file.is_file() else None
 
 
-def verification(path: Path) -> dict | None:
-    """The verification results of a run (RUN_DIR/verification.json, written by the checking stages); None without."""
-    file = path / 'verification.json'
-    return read_json(file) if file.is_file() else None
+def verification(path: Path) -> dict:
+    """The verification results of a run: `check`, the check of the last turn's answer (turns/NN/check.json:
+    {passed, feedback}), and `citations`, the citation map (citations.json); each None while there is none."""
+    checks = sorted((path / 'turns').glob('*/check.json'))
+    citations = path / 'citations.json'
+    return {'check': read_json(checks[-1]) if checks else None, 'citations': read_json(citations) if citations.is_file() else None}
 
 
 def start(rid: str, config: Config | None = None) -> None:

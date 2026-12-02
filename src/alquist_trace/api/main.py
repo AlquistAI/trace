@@ -61,10 +61,23 @@ class Document(BaseModel):
     lines: int
 
 
+class Check(BaseModel):
+    passed: bool = Field(description='The answer had a policy that compiles, declares the package and passes the public examples.')
+    feedback: str | None = Field(default=None, description='What failed, as sent back to the model; null when it passed.')
+
+
+class Verification(BaseModel):
+    check: Check | None = Field(default=None, description='The check of the last answer; null before the first answer.')
+    citations: dict | None = Field(
+        default=None,
+        description='The citation map (rules with their citations and status valid, repaired, invalid or uncited); null without a policy.',
+    )
+
+
 class RunDetail(Run):
     documents: list[Document] = Field(description='The norm documents in reading order; their text: GET /api/runs/{id}/documents/{name}.')
     policy: str | None = Field(description='The current policy; null while there is none.')
-    verification: dict | None = Field(description='The verification results; null while there are none.')
+    verification: Verification = Field(description='The verification results of the current policy.')
 
 
 def found(rid: str) -> Path:
