@@ -264,7 +264,8 @@ def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     stages = ['load', 'retrieve', 'generate', 'verify']
     rid, path = runs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
     runs_module.update_status(rid, state='running')
-    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'load', 'stages': stages, 'turn': None, 'max_turns': None}
+    expected = {'stage': 'load', 'stages': stages, 'turn': None, 'max_turns': None, 'answer': None, 'reasoning': None}
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == expected
 
     (path / 'stages').mkdir()
     for record in ('01-load.json', '02-retrieve.json'):  # what the stages that finished leave behind
@@ -272,6 +273,30 @@ def test_a_running_run_says_which_stage_it_is_in_and_which_model_turn(api):
     (path / 'turns' / '01').mkdir(parents=True)
     (path / 'turns' / '02').mkdir()
 
-    assert api.get(f'/api/runs/{rid}').json()['progress'] == {'stage': 'generate', 'stages': stages, 'turn': 2, 'max_turns': 4}
+    expected = {'stage': 'generate', 'stages': stages, 'turn': 2, 'max_turns': 4, 'answer': None, 'reasoning': None}
+    assert api.get(f'/api/runs/{rid}').json()['progress'] == expected
+    runs_module.update_status(rid, state='done')
+    assert api.get(f'/api/runs/{rid}').json()['progress'] is None
+
+
+def test_a_running_run_gives_the_answer_of_the_current_turn_so_far_and_how_much_the_model_reasoned(api):
+    rid, path = runs_module.create_run('going', DEMO, 't1_loan', DEMO.name)
+    runs_module.update_status(rid, state='running')
+    (path / 'stages').mkdir()
+    for record in ('01-load.json', '02-retrieve.json'):
+        (path / 'stages' / record).write_text('{}', encoding='utf-8')
+    first, second = path / 'turns' / '01', path / 'turns' / '02'
+    first.mkdir(parents=True)
+    (first / 'answer.md').write_text('The first answer', encoding='utf-8')
+    second.mkdir()
+    (second / 'reasoning.partial.json').write_text('{"characters": 1200}', encoding='utf-8')
+
+    progress = api.get(f'/api/runs/{rid}').json()['progress']
+    assert (progress['turn'], progress['answer'], progress['reasoning']) == (2, None, 1200)  # still thinking
+
+    (second / 'answer.partial.md').write_text('Here you go.\n\n```rego\npackage harbour', encoding='utf-8')
+    progress = api.get(f'/api/runs/{rid}').json()['progress']
+    assert (progress['answer'], progress['reasoning']) == ('Here you go.\n\n```rego\npackage harbour', 1200)
+
     runs_module.update_status(rid, state='done')
     assert api.get(f'/api/runs/{rid}').json()['progress'] is None

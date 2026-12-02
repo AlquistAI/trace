@@ -53,5 +53,12 @@ class MyProvider:
 providers.register('mine', MyProvider)
 ```
 
+To show its answer in the review web while it is written, a provider can also have
+`stream(messages, on_delta) -> Reply`: it calls `on_delta(answer, reasoning)` with each new piece of the answer (and
+of any reasoning it gets apart from the answer) as it arrives, and returns the whole reply as `complete` does. The
+`openai` provider streams; the others write the answer at the end. A server that rejects `stream_options` gets the
+stream without it (the run then has no token counts), and one that rejects streaming gets a plain completion, whose
+answer shows at the end; the provider remembers what worked for the later turns.
+
 To make it built in, add one line to `PROVIDERS` in `src/alquist_trace/providers/__init__.py`, e.g.
 `'mine': 'mypackage.mine:MyProvider'`. The module is imported only when the provider is used.

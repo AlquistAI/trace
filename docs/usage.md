@@ -45,7 +45,8 @@ Every run is a folder under `runs/` (or `$TRACE_STORAGE`):
   input/                  what the model may see: pack.json, docs/, task/ (hidden tests are never copied)
   retrieval.json          the queries, the ranked chunks, the chunks chosen for the prompt
   prompt.md, prompt.json  the first prompt
-  turns/NN/               each turn: prompt.json, answer.md, check.json (passed + the feedback sent back)
+  turns/NN/               each turn: prompt.json, answer.md, check.json (passed + the feedback sent back);
+                          while a streaming model writes, answer.partial.md (and reasoning.partial.json)
   answer.md               the last answer
   policy.rego             the current policy
   check.json              the check of the current policy (compile, package, public examples) and its version

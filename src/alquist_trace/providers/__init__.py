@@ -11,6 +11,8 @@ Messages are OpenAI-style dicts (role system | user | assistant). Built-ins:
 
 A new provider is one class with `__init__(**options)` and `complete(messages) -> Reply`, plus one line in
 PROVIDERS (or a `register(name, cls)` call from your own code). Its module is imported only when it is used.
+A provider that streams also has `stream(messages, on_delta) -> Reply`, calling `on_delta(answer, reasoning)` with
+the new text of each as it arrives; the run then shows the answer while it is written (openai does).
 """
 
 from __future__ import annotations
