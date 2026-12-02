@@ -31,7 +31,8 @@ const RUN = {
     { name: '01_policy.md', lines: 3 },
     { name: '02_definitions.md', lines: 3 },
   ],
-  verification: { check: null, citations: null },
+  version: 1,
+  verification: { check: null, citations: null, warnings: [], version: null },
 };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });

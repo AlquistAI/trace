@@ -47,6 +47,20 @@ export const api = {
 
   getRun: (id: string) => request<RunDetail>(`/runs/${encodeURIComponent(id)}`),
 
+  /** Save an edited policy as a new version of the run; it becomes the current policy. */
+  saveVersion: (id: string, policy: string) =>
+    request<RunDetail>(`/runs/${encodeURIComponent(id)}/versions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ policy }),
+    }),
+
+  /** Verify the current policy version again: compile check, public examples and citations. */
+  verify: (id: string) => request<RunDetail>(`/runs/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
+
+  /** Where the current policy version downloads from, as a .rego file. */
+  policyUrl: (id: string) => `${BASE}/runs/${encodeURIComponent(id)}/policy.rego`,
+
   /** Text of a norm document; line n of the text is line n of every citation. */
   getDocument: async (id: string, name: string): Promise<string> =>
     (await check(await fetch(`${BASE}/runs/${encodeURIComponent(id)}/documents/${encodeURIComponent(name)}`))).text(),

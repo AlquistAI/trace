@@ -1,6 +1,7 @@
 /**
- * One run ("/runs/:id"): its status while the pipeline runs, then the policy in an editor on the left and the
- * norm documents with line numbers on the right, with a resizable divider between them.
+ * One run ("/runs/:id"): its status while the pipeline runs, then the policy in an editor on the left (to edit, save,
+ * re-verify and download once the run is over) and the norm documents with line numbers on the right, with a
+ * resizable divider between them.
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,6 +14,7 @@ import { NAV_SLOT_ID } from '../../components/Layout/AppShell';
 import SplitPane from '../../components/Layout/SplitPane';
 import NormPane from '../../components/Norms/NormPane';
 import PolicyEditor from '../../components/Policy/PolicyEditor';
+import PolicyReview from '../../components/Policy/PolicyReview';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import { isActive, POLL_MS, STATE_LABEL, STATE_TONE } from '../state';
@@ -132,7 +134,9 @@ export default function RunPage() {
       <SplitPane
         storageKey="trace.split"
         left={
-          run.policy !== null ? (
+          run.policy !== null && !isActive(run.state) ? (
+            <PolicyReview run={{ ...run, policy: run.policy }} onUpdate={setRun} />
+          ) : run.policy !== null ? (
             <PolicyEditor policy={run.policy} />
           ) : isActive(run.state) ? (
             <Center>

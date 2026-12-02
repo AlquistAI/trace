@@ -1,11 +1,14 @@
 /**
- * The policy of a run in a CodeMirror 6 editor with Rego highlighting and line numbers. Read only for now;
- * citation comments show as the plain comments they are.
+ * The policy of a run in a CodeMirror 6 editor with Rego highlighting, line numbers and undo history. Editable when
+ * `onChange` is given (each edit reports the whole text); read only otherwise. A new `policy` from outside (a saved
+ * version) replaces the text only when it differs, so saving keeps the cursor. Citation comments show as the plain
+ * comments they are.
  */
 import { useEffect, useRef } from 'react';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import styled from 'styled-components';
 import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
 import { rego } from './rego';
@@ -50,18 +53,38 @@ const Host = styled.div`
   }
 `;
 
-export default function PolicyEditor({ policy }: { policy: string }) {
+export default function PolicyEditor({ policy, onChange }: { policy: string; onChange?: (text: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const editable = onChange !== undefined;
 
   useEffect(() => {
-    const view = new EditorView({
+    view.current = new EditorView({
       parent: host.current!,
       state: EditorState.create({
         doc: policy,
-        extensions: [lineNumbers(), rego, syntaxHighlighting(classHighlighter), EditorState.readOnly.of(true), EditorView.lineWrapping],
+        extensions: [
+          lineNumbers(),
+          history(),
+          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          rego,
+          syntaxHighlighting(classHighlighter),
+          EditorState.readOnly.of(!editable),
+          EditorView.editable.of(editable),
+          EditorView.lineWrapping,
+          EditorView.updateListener.of((u) => u.docChanged && changed.current?.(u.state.doc.toString())),
+        ],
       }),
     });
-    return () => view.destroy();
+    return () => view.current?.destroy();
+    // not on `policy`: the text follows it below without a new view
+  }, [editable]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (v && v.state.doc.toString() !== policy) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
   }, [policy]);
 
   return <Host ref={host} aria-label="Policy" />;
