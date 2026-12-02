@@ -11,6 +11,7 @@ import { api } from '../../api/client';
 import type { RunDetail } from '../../api/types';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
+import { BOTTOM_BAR_HEIGHT } from '../Norms/SearchBox';
 import PolicyEditor from './PolicyEditor';
 
 const Column = styled.div`
@@ -53,6 +54,12 @@ const DownloadLink = styled.a`
 `;
 
 const Results = styled.section`
+  box-sizing: border-box;
+  min-height: ${BOTTOM_BAR_HEIGHT}px;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  flex-shrink: 0;
   max-height: 35%;
   overflow: auto;
   border-top: ${({ theme }) => theme.borders.default};
