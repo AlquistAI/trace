@@ -40,6 +40,25 @@ listed as a warning.
 From the command line: `uv run trace run packs/demo_equipment_harbourlight t1_loan --dry-run` writes the prompt
 without calling a model.
 
+## Your model, your norm packs
+
+Point Trace at any OpenAI-compatible server (vLLM, a router, a hosted API), run every task of a folder of norm packs,
+then score the runs on their hidden tests:
+
+```bash
+scripts/fetch_opa.sh
+export LLM_BASE_URL=http://localhost:8001/v1 LLM_MODEL=<served model name> TRACE_EMBEDDINGS=none
+# export LLM_TIMEOUT=7200                     # raise it if one answer of your model takes longer than 30 min
+
+for t in /path/to/packs/*/tasks/*/; do        # one run per task; the run folders land in runs/
+  pack=$(dirname "$(dirname "$t")"); uv run trace run "$pack" "$(basename "$t")"
+done
+uv run trace eval runs/ --packs /path/to/packs   # solve rate and citation validity per task and overall
+```
+
+A norm pack is a folder with `pack.json`, `docs/` and `tasks/` ([format](docs/norm-packs.md)). Each run folder
+keeps the prompt, every turn, the final `policy.rego` and its citation map (`citations.json`).
+
 ## Documentation
 
 - [Connecting your LLM](docs/llm.md): OpenAI-compatible, Anthropic, a file, or your own provider.
