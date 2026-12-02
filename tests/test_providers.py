@@ -115,3 +115,89 @@ def test_the_openai_compatible_provider_streams_the_answer_and_the_reasoning_a_s
     assert reply.usage == {'input_tokens': 12, 'output_tokens': 5}
     assert sent[0]['stream'] is True and sent[0]['stream_options'] == {'include_usage': True}
     assert provider.complete(MESSAGES).text == 'package demo'  # the same call without anyone watching
+
+
+def picky_server(sent: list, rejects: str):
+    """A fake OpenAI-compatible server that rejects `stream_options`, and with rejects='stream' streaming too."""
+
+    def server(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body)
+        if 'stream_options' in body:
+            return httpx.Response(400, json={'error': {'message': 'Unrecognized request argument: stream_options', 'type': 'invalid_request_error'}})
+        if body.get('stream') and rejects == 'stream':
+            return httpx.Response(400, json={'error': {'message': 'Streaming is not supported', 'type': 'invalid_request_error'}})
+        if body.get('stream'):
+            stream = sse(chunk({'role': 'assistant', 'content': 'package '}), chunk({'content': 'demo'}, finish='stop'))
+            return httpx.Response(200, content=stream, headers={'content-type': 'text/event-stream'})
+        message = {'role': 'assistant', 'content': 'package demo'}
+        return httpx.Response(
+            200,
+            json={
+                'id': 'c',
+                'object': 'chat.completion',
+                'created': 0,
+                'model': 'served-model',
+                'choices': [{'index': 0, 'message': message, 'finish_reason': 'stop'}],
+                'usage': {'prompt_tokens': 12, 'completion_tokens': 5, 'total_tokens': 17},
+            },
+        )
+
+    return server
+
+
+def picky_provider(monkeypatch, sent: list, rejects: str):
+    monkeypatch.setenv('LLM_MODEL', 'some-model')
+    monkeypatch.setenv('LLM_BASE_URL', 'http://localhost:8000/v1')
+    provider = providers.make('openai')
+    http = httpx.Client(transport=httpx.MockTransport(picky_server(sent, rejects)))
+    provider.client = openai.OpenAI(base_url='http://localhost:8000/v1', api_key='none', max_retries=0, http_client=http)
+    return provider
+
+
+def variants(sent: list) -> list[tuple[bool, bool]]:
+    """(streams, asks for usage) of each request the server got."""
+    return [(bool(s.get('stream')), 'stream_options' in s) for s in sent]
+
+
+def test_a_server_that_rejects_stream_options_still_streams_the_answer_without_usage(monkeypatch):
+    sent = []
+    provider = picky_provider(monkeypatch, sent, rejects='stream_options')
+    deltas = []
+
+    reply = provider.stream(MESSAGES, lambda answer, reasoning: deltas.append(answer))
+
+    assert deltas == ['package ', 'demo']
+    assert (reply.text, reply.model, reply.stop, reply.usage) == ('package demo', 'served-model', 'stop', {})
+    assert variants(sent) == [(True, True), (True, False)]
+    provider.stream(MESSAGES, lambda answer, reasoning: None)  # a later turn goes straight to what works
+    assert variants(sent[2:]) == [(True, False)]
+
+
+def test_a_server_that_rejects_streaming_gets_a_plain_completion_with_the_answer_at_the_end(monkeypatch):
+    sent = []
+    provider = picky_provider(monkeypatch, sent, rejects='stream')
+    deltas = []
+
+    reply = provider.stream(MESSAGES, lambda answer, reasoning: deltas.append(answer))
+
+    assert deltas == []
+    assert (reply.text, reply.model, reply.stop) == ('package demo', 'served-model', 'stop')
+    assert reply.usage == {'input_tokens': 12, 'output_tokens': 5}
+    assert variants(sent) == [(True, True), (True, False), (False, False)]
+    provider.stream(MESSAGES, lambda answer, reasoning: None)
+    assert variants(sent[3:]) == [(False, False)]
+
+
+def test_a_bad_request_after_streaming_has_worked_is_an_error_not_a_reason_to_stop_streaming(monkeypatch):
+    sent = []
+    provider = picky_provider(monkeypatch, sent, rejects='stream_options')
+    provider.stream(MESSAGES, lambda answer, reasoning: None)
+    too_long = httpx.Response(400, json={'error': {'message': 'The prompt is too long for the context window'}})
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: sent.append(json.loads(request.content)) or too_long))
+    provider.client = openai.OpenAI(base_url='http://localhost:8000/v1', api_key='none', max_retries=0, http_client=http)
+
+    with pytest.raises(openai.BadRequestError):
+        provider.stream(MESSAGES, lambda answer, reasoning: None)
+
+    assert variants(sent[2:]) == [(True, False)]
