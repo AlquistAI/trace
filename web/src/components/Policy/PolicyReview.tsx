@@ -1,9 +1,10 @@
 /**
- * The policy pane of a finished run: the editable policy with a toolbar (current version, unsaved changes, Save,
- * Re-verify, Download) and below it the verification of a version: the check (compile, package, public examples)
- * and one warning per invalid citation.
+ * The policy pane of a run: the policy in the editor, with (once the run is over) a toolbar to save an edit as a
+ * new version, re-verify the saved version and download it, and below the editor the check of the verified version
+ * (compile, package, public examples). `banner` goes between the toolbar and the editor (the rules with citation
+ * warnings); `editor` passes the citation props through to PolicyEditor.
  */
-import { useState } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import styled from 'styled-components';
 import { Download, RefreshCw, Save } from 'lucide-react';
 import { api } from '../../api/client';
@@ -71,13 +72,6 @@ const Results = styled.section`
     font-family: ${({ theme }) => theme.fonts.mono};
     margin-bottom: 6px;
   }
-  ul {
-    padding-left: 18px;
-  }
-  li {
-    font-family: ${({ theme }) => theme.fonts.mono};
-    margin-bottom: 2px;
-  }
   .note {
     color: ${({ theme }) => theme.colors.mutedText};
     margin-bottom: 6px;
@@ -91,33 +85,35 @@ const Failure = styled.div`
 `;
 
 function VerificationResults({ run }: { run: RunDetail }) {
-  const { check, warnings, version } = run.verification;
+  const { check, version } = run.verification;
   if (version === null) return null;
   return (
     <Results aria-label="Verification">
       <h2>
         Verification of version {version}
         {check && <Badge tone={check.passed ? 'accent' : 'danger'}>{check.passed ? 'Checks pass' : 'Checks fail'}</Badge>}
-        {warnings.length > 0 && <Badge tone="warning">{warnings.length === 1 ? '1 warning' : `${warnings.length} warnings`}</Badge>}
       </h2>
       {version !== run.version && <p className="note">Version {run.version} is not verified yet.</p>}
       {check && !check.passed && check.feedback && <pre>{check.feedback}</pre>}
-      {warnings.length > 0 && (
-        <ul aria-label="Warnings">
-          {warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      )}
     </Results>
   );
 }
 
-export default function PolicyReview({ run, onUpdate }: { run: RunDetail & { policy: string }; onUpdate: (run: RunDetail) => void }) {
+interface Props {
+  run: RunDetail & { policy: string };
+  /** The run is over: its policy may be edited, saved and re-verified. */
+  editable: boolean;
+  onUpdate: (run: RunDetail) => void;
+  banner?: ReactNode;
+  editor?: Omit<ComponentProps<typeof PolicyEditor>, 'policy' | 'onChange'>;
+}
+
+export default function PolicyReview({ run, editable, onUpdate, banner, editor }: Props) {
   const [draft, setDraft] = useState(run.policy);
   const [busy, setBusy] = useState<'save' | 'verify' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const dirty = draft !== run.policy;
+  useEffect(() => setDraft(run.policy), [run.policy]); // a saved version, or the policy of a run that just finished
 
   const act = (kind: 'save' | 'verify', call: () => Promise<RunDetail>) => {
     setBusy(kind);
@@ -136,28 +132,31 @@ export default function PolicyReview({ run, onUpdate }: { run: RunDetail & { pol
 
   return (
     <Column>
-      <Toolbar>
-        <Badge>Version {run.version}</Badge>
-        {dirty && <Badge tone="warning">Unsaved changes</Badge>}
-        <span className="spacer" />
-        <Button size="sm" variant="primary" disabled={!dirty || busy !== null} onClick={() => act('save', () => api.saveVersion(run.id, draft))}>
-          <Save size={12} /> Save
-        </Button>
-        <Button
-          size="sm"
-          disabled={dirty || busy !== null}
-          title={dirty ? 'Save first: re-verify checks the saved version' : undefined}
-          onClick={() => act('verify', () => api.verify(run.id))}
-        >
-          <RefreshCw size={12} /> Re-verify
-        </Button>
-        <DownloadLink href={api.policyUrl(run.id)} download title="The saved version as a .rego file">
-          <Download size={12} /> Download
-        </DownloadLink>
-      </Toolbar>
+      {editable && (
+        <Toolbar>
+          <Badge>Version {run.version}</Badge>
+          {dirty && <Badge tone="warning">Unsaved changes</Badge>}
+          <span className="spacer" />
+          <Button size="sm" variant="primary" disabled={!dirty || busy !== null} onClick={() => act('save', () => api.saveVersion(run.id, draft))}>
+            <Save size={12} /> Save
+          </Button>
+          <Button
+            size="sm"
+            disabled={dirty || busy !== null}
+            title={dirty ? 'Save first: re-verify checks the saved version' : undefined}
+            onClick={() => act('verify', () => api.verify(run.id))}
+          >
+            <RefreshCw size={12} /> Re-verify
+          </Button>
+          <DownloadLink href={api.policyUrl(run.id)} download title="The saved version as a .rego file">
+            <Download size={12} /> Download
+          </DownloadLink>
+        </Toolbar>
+      )}
       {failure && <Failure role="alert">{failure}</Failure>}
-      <PolicyEditor policy={run.policy} onChange={setDraft} />
-      <VerificationResults run={run} />
+      {banner}
+      <PolicyEditor {...editor} policy={run.policy} onChange={editable ? setDraft : undefined} />
+      {editable && <VerificationResults run={run} />}
     </Column>
   );
 }

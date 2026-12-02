@@ -20,13 +20,39 @@ export interface DocumentInfo {
   lines: number;
 }
 
+/** One checked citation: `from`/`to` are where the quote really is, `cited_from`/`cited_to` what the policy says. */
+export interface Citation {
+  document: string;
+  from: number;
+  to: number;
+  cited_from: number;
+  cited_to: number;
+  quote: string;
+  status: 'valid' | 'repaired' | 'invalid';
+  reason: string;
+}
+
+/** A rule of the policy with its citations; its status is the worst of them, uncited without any. */
+export interface RuleCitations {
+  rule: string;
+  head: string;
+  /** 1-based line of the policy where the rule starts. */
+  line: number;
+  status: Citation['status'] | 'uncited';
+  citations: Citation[];
+}
+
+export interface CitationMap {
+  rules: RuleCitations[];
+}
+
 /**
  * The verification of a policy version: its check (compile, package, public examples), the citation map and one
  * warning per invalid citation. `version` is the policy version they are for; after a save it lags until re-verify.
  */
 export interface Verification {
   check: { passed: boolean; feedback: string | null } | null;
-  citations: Record<string, unknown> | null;
+  citations: CitationMap | null;
   warnings: string[];
   version: number | null;
 }

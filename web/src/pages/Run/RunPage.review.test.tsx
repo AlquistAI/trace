@@ -109,11 +109,12 @@ describe('RunPage review', () => {
   });
 
   it('re-verifies the saved version and lists the failing checks and the citation warnings', async () => {
-    const warning = 'line 7 free_weekend if input.weekend: [[01_policy.md:1-1]] quote not found in the cited lines';
+    const reason = 'quote not found in the cited lines';
+    const invalid = { document: '01_policy.md', from: 1, to: 1, cited_from: 1, cited_to: 1, quote: 'Free on weekends.', status: 'invalid', reason };
     serve({
       check: { passed: false, feedback: '- Example 2: allow: got true, expected false' },
-      citations: { rules: [] },
-      warnings: [warning],
+      citations: { rules: [{ rule: 'free_weekend', head: 'free_weekend if input.weekend', line: 7, status: 'invalid', citations: [invalid] }] },
+      warnings: [`line 7 free_weekend if input.weekend: [[01_policy.md:1-1]] ${reason}`],
       version: 0,
     });
     renderRun();
@@ -130,7 +131,8 @@ describe('RunPage review', () => {
     await within(results).findByText('Checks fail');
     expect(within(results).getByText('Verification of version 2', { exact: false })).toBeInTheDocument();
     expect(within(results).getByText('- Example 2: allow: got true, expected false')).toBeInTheDocument();
-    expect(within(within(results).getByRole('list', { name: 'Warnings' })).getByRole('listitem')).toHaveTextContent(warning);
+    const warnings = screen.getByRole('list', { name: 'Rules with citation warnings' });
+    expect(within(warnings).getByRole('listitem')).toHaveTextContent(`line 7: free_weekend if input.weekend[[01_policy.md:1-1]] ${reason}`);
     expect(screen.queryByText('Version 2 is not verified yet.')).toBeNull();
   });
 
