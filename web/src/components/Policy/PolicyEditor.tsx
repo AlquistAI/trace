@@ -102,11 +102,13 @@ interface Props {
   onCite?: (c: OpenedCitation) => void;
   /** A policy line to take the reviewer to; a new `nonce` goes there again. */
   reveal?: { line: number; nonce: number } | null;
+  /** Keep the end of the text in view as it grows (an answer the model is still writing). */
+  follow?: boolean;
 }
 
 const NO_DOCUMENTS: DocumentInfo[] = [];
 
-export default function PolicyEditor({ policy, onChange, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null }: Props) {
+export default function PolicyEditor({ policy, onChange, citationMap = null, documents = NO_DOCUMENTS, onCite, reveal = null, follow = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onCiteRef = useRef(onCite);
@@ -144,8 +146,10 @@ export default function PolicyEditor({ policy, onChange, citationMap = null, doc
 
   useLayoutEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== policy) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
-  }, [policy]);
+    if (!v || v.state.doc.toString() === policy) return;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: policy } });
+    if (follow) v.scrollDOM.scrollTop = v.scrollDOM.scrollHeight;
+  }, [policy, follow]);
 
   useLayoutEffect(() => {
     if (view.current) updateCitations(view.current, { map: citationMap, documents });

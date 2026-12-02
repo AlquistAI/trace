@@ -124,6 +124,37 @@ describe('RunPage', () => {
     expect(await screen.findByText('Stage 3 of 4: generate, model turn 2')).toBeInTheDocument();
   });
 
+  it('shows the answer while the model writes it, then the policy when the run is done', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const stages = ['load', 'retrieve', 'generate', 'verify'];
+    const generating = (answer: string | null, reasoning: number | null) => ({
+      state: 'running',
+      policy: null,
+      progress: { stage: 'generate', stages, turn: 1, max_turns: 4, answer, reasoning },
+    });
+    serve([
+      generating(null, 1200),
+      generating('Here you go.\n\n```rego\npackage harbour', 1200),
+      generating('Here you go.\n\n```rego\npackage harbour.loan\n\nimport rego.v1\n', 1200),
+      { state: 'done', policy: POLICY },
+    ]);
+    renderRun();
+
+    expect(await screen.findByText(/The model is reasoning: 1,200 characters so far/)).toBeInTheDocument();
+    expect(editor()).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    await waitFor(() => expect(editor()?.textContent).toContain('package harbour'));
+    expect(editor()?.textContent).toContain('Here you go.');
+    expect(editor()?.getAttribute('contenteditable')).toBe('false');
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    await waitFor(() => expect(editor()?.textContent).toContain('import rego.v1'));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(editor()?.textContent).toContain('default allow := false');
+    expect(editor()?.textContent).not.toContain('Here you go.');
+  });
+
   it('says why a run failed and still shows its norm documents', async () => {
     serve([{ state: 'error', policy: null, error: 'ProviderError: LLM_API_KEY is not set' }]);
     renderRun();

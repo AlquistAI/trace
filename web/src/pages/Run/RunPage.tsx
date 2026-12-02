@@ -1,6 +1,6 @@
 /**
- * One run ("/runs/:id"): its status while the pipeline runs (the stage, and the model turn while it generates), then
- * the policy in an editor on the left (to edit, save, re-verify and download once the run is over) and the norm
+ * One run ("/runs/:id"): its status while the pipeline runs (the stage, and the model turn while it generates, with
+ * the answer so far in a read-only editor that follows its end), then the policy in an editor on the left (to edit, save, re-verify and download once the run is over) and the norm
  * documents with line numbers on the right, with a resizable divider between them.
  */
 import { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import { NAV_SLOT_ID } from '../../components/Layout/AppShell';
 import SplitPane from '../../components/Layout/SplitPane';
 import NormPane, { type CitationRequest } from '../../components/Norms/NormPane';
 import CitationWarnings from '../../components/Policy/CitationWarnings';
+import PolicyEditor from '../../components/Policy/PolicyEditor';
 import PolicyReview from '../../components/Policy/PolicyReview';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
@@ -162,9 +163,19 @@ export default function RunPage() {
                 reveal,
               }}
             />
+          ) : run.progress?.answer ? (
+            <PolicyEditor
+              policy={run.progress.answer}
+              documents={run.documents}
+              onCite={(c) => setCite((prev) => ({ ...c, nonce: (prev?.nonce ?? 0) + 1 }))}
+              follow
+            />
           ) : isActive(run.state) ? (
             <Center>
-              <Spinner $size={20} /> Generating the policy…
+              <Spinner $size={20} />
+              {run.progress?.reasoning
+                ? `The model is reasoning: ${run.progress.reasoning.toLocaleString('en-US')} characters so far…`
+                : 'Generating the policy…'}
             </Center>
           ) : (
             <Center>No policy in this run.</Center>

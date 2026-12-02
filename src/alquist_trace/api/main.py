@@ -108,6 +108,10 @@ class Progress(BaseModel):
     stages: list[str] = Field(description='The stages of the pipeline in run order.')
     turn: int | None = Field(default=None, description='The model turn going on (1-based) while the stage is generate.')
     max_turns: int | None = Field(default=None, description='The most model turns the generate stage takes; null in other stages.')
+    answer: str | None = Field(default=None, description="The current turn's answer so far, while the model writes it; null before it starts.")
+    reasoning: int | None = Field(
+        default=None, description='Characters of reasoning the model sent in the current turn, when the server sends reasoning apart; else null.'
+    )
 
 
 class RunDetail(Run):

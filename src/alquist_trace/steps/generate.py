@@ -9,6 +9,9 @@ RUN_DIR/prompt.json         the first turn's messages (or those that would be se
 RUN_DIR/prompt.md           the same, readable
 RUN_DIR/turns/NN/prompt.json   the messages of turn NN (1-based): the prompt plus earlier answers and feedback
 RUN_DIR/turns/NN/answer.md     the model's answer in turn NN
+RUN_DIR/turns/NN/answer.partial.md       while a streaming provider writes turn NN: its answer so far (at most
+                                         every PARTIAL_EVERY seconds); removed once answer.md is there
+RUN_DIR/turns/NN/reasoning.partial.json  {characters}: how much reasoning it sent so far, when it sends any; removed too
 RUN_DIR/turns/NN/check.json    {passed, feedback}: the check of that answer; feedback is the message sent back
 RUN_DIR/answer.md           the last answer
 RUN_DIR/policy.rego         the policy in the last answer; absent when it has none
@@ -17,6 +20,8 @@ RUN_DIR/policy.rego         the policy in the last answer; absent when it has no
 from __future__ import annotations
 
 import shutil
+import time
+from pathlib import Path
 
 from pydantic import BaseModel, Field
 
@@ -28,6 +33,34 @@ from ..prompt import as_markdown, build_messages, extract_rego
 from ..retrieval import excerpts
 
 MAX_TURNS = 4
+PARTIAL_EVERY = 0.5  # seconds between two writes of a turn's partial answer
+
+
+class Partial:
+    """The answer of a turn as a streaming provider sends it: `on_delta(answer, reasoning)` with the new text of
+    each, written to the turn folder at most every PARTIAL_EVERY seconds and at the end (`flush`)."""
+
+    def __init__(self, turn_dir: Path):
+        self.answer_file, self.reasoning_file = turn_dir / 'answer.partial.md', turn_dir / 'reasoning.partial.json'
+        self.answer, self.reasoning, self.written = '', 0, float('-inf')
+
+    def on_delta(self, answer: str, reasoning: str) -> None:
+        self.answer += answer
+        self.reasoning += len(reasoning)
+        if time.monotonic() - self.written >= PARTIAL_EVERY:
+            self.flush()
+
+    def flush(self) -> None:
+        self.written = time.monotonic()
+        tmp = self.answer_file.with_name(self.answer_file.name + '.tmp')
+        tmp.write_text(self.answer, encoding='utf-8')
+        tmp.replace(self.answer_file)  # atomically: the API never reads half a write
+        if self.reasoning:
+            write_json(self.reasoning_file, {'characters': self.reasoning})
+
+    def remove(self) -> None:
+        self.answer_file.unlink(missing_ok=True)
+        self.reasoning_file.unlink(missing_ok=True)
 
 
 class Generated(BaseModel):
@@ -61,8 +94,7 @@ async def generate(inputs, deps) -> Generated:
         turn_dir = run_dir / 'turns' / f'{turn:02d}'
         turn_dir.mkdir(parents=True)
         write_json(turn_dir / 'prompt.json', messages)
-        reply = provider.complete(messages)
-        (turn_dir / 'answer.md').write_text(reply.text, encoding='utf-8')
+        reply = ask(provider, messages, turn_dir)
         problem = feedback(task, reply.text)
         write_json(turn_dir / 'check.json', {'passed': problem is None, 'feedback': problem})
         result.turns, result.model, result.stop, result.passed = turn, reply.model, reply.stop, problem is None
@@ -80,3 +112,20 @@ async def generate(inputs, deps) -> Generated:
         (run_dir / 'policy.rego').write_text(policy, encoding='utf-8')
     result.has_policy = policy is not None
     return result
+
+
+def ask(provider, messages: list[dict], turn_dir: Path) -> providers.Reply:
+    """The provider's reply to `messages`, written to turn_dir/answer.md. A provider that streams (has `stream`)
+    shows its answer in turn_dir while it writes (see Partial); the partial files go once answer.md is there."""
+    if not hasattr(provider, 'stream'):
+        reply = provider.complete(messages)
+        (turn_dir / 'answer.md').write_text(reply.text, encoding='utf-8')
+        return reply
+    partial = Partial(turn_dir)
+    try:
+        reply = provider.stream(messages, partial.on_delta)
+        partial.flush()  # the whole answer
+        (turn_dir / 'answer.md').write_text(reply.text, encoding='utf-8')
+    finally:
+        partial.remove()  # also when the provider fails: the run then shows its error, not half an answer
+    return reply

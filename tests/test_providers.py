@@ -1,5 +1,9 @@
 """LLM providers: built-ins by name, a custom one with one class and one registration line."""
 
+import json
+
+import httpx
+import openai
 import pytest
 
 from alquist_trace import providers
@@ -71,3 +75,43 @@ def test_the_hosted_openai_endpoint_needs_a_key(monkeypatch):
 
     monkeypatch.setenv('LLM_BASE_URL', 'http://localhost:8000/v1')  # a local server may go without one
     assert providers.make('openai').model == 'some-model'
+
+
+def sse(*chunks: dict) -> bytes:
+    return b''.join(f'data: {json.dumps(c)}\n\n'.encode() for c in chunks) + b'data: [DONE]\n\n'
+
+
+def chunk(delta: dict | None = None, finish: str | None = None, usage: dict | None = None) -> dict:
+    choices = [] if delta is None else [{'index': 0, 'delta': delta, 'finish_reason': finish}]
+    return {'id': 'c', 'object': 'chat.completion.chunk', 'created': 0, 'model': 'served-model', 'choices': choices, 'usage': usage}
+
+
+def test_the_openai_compatible_provider_streams_the_answer_and_the_reasoning_a_server_sends_apart(monkeypatch):
+    monkeypatch.setenv('LLM_MODEL', 'some-model')
+    monkeypatch.setenv('LLM_BASE_URL', 'http://localhost:8000/v1')
+    sent = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        body = sse(
+            chunk({'role': 'assistant', 'reasoning_content': 'Think'}),
+            chunk({'reasoning_content': 'ing.'}),
+            chunk({'content': 'package '}),
+            chunk({'content': 'demo'}, finish='stop'),
+            chunk(usage={'prompt_tokens': 12, 'completion_tokens': 5, 'total_tokens': 17}),
+        )
+        return httpx.Response(200, content=body, headers={'content-type': 'text/event-stream'})
+
+    provider = providers.make('openai')
+    provider.client = openai.OpenAI(
+        base_url='http://localhost:8000/v1', api_key='none', http_client=httpx.Client(transport=httpx.MockTransport(server))
+    )
+    deltas = []
+
+    reply = provider.stream(MESSAGES, lambda answer, reasoning: deltas.append((answer, reasoning)))
+
+    assert deltas == [('', 'Think'), ('', 'ing.'), ('package ', ''), ('demo', '')]
+    assert (reply.text, reply.model, reply.stop) == ('package demo', 'served-model', 'stop')
+    assert reply.usage == {'input_tokens': 12, 'output_tokens': 5}
+    assert sent[0]['stream'] is True and sent[0]['stream_options'] == {'include_usage': True}
+    assert provider.complete(MESSAGES).text == 'package demo'  # the same call without anyone watching

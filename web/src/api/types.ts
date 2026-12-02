@@ -65,13 +65,17 @@ export interface Verification {
 
 /**
  * Where a running run is: the stage going on (null between the last stage and the end), all stages in order, and the
- * model turn while it generates out of the most it may take (both null outside the generate stage).
+ * model turn while it generates out of the most it may take (both null outside the generate stage). While the model
+ * writes, `answer` is that turn's answer so far and `reasoning` how many characters of reasoning it sent (when the
+ * server sends reasoning apart); each null until a streaming provider sends some.
  */
 export interface Progress {
   stage: string | null;
   stages: string[];
   turn: number | null;
   max_turns: number | null;
+  answer: string | null;
+  reasoning: number | null;
 }
 
 /** A run with what the review page shows: its norm documents, current policy and verification results. */

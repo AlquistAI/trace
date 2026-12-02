@@ -4,11 +4,15 @@ LLM_BASE_URL   e.g. http://localhost:8000/v1 for vLLM, or a router; unset = api.
 LLM_API_KEY    the key of that endpoint (falls back to OPENAI_API_KEY)
 LLM_MODEL      the model name the endpoint knows
 LLM_TIMEOUT    seconds to wait for one answer (default 1800: local models that think can take many minutes)
+
+The answer is streamed: `stream` hands each piece of it to a callback as it arrives, together with any reasoning a
+server sends apart from the answer (vLLM's `reasoning_content`); hosted APIs that hide the reasoning send none.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from . import ProviderError, Reply, setting
 
@@ -27,8 +31,23 @@ class OpenAIProvider:
         self.temperature = temperature
 
     def complete(self, messages: list[dict]) -> Reply:
+        return self.stream(messages, lambda answer, reasoning: None)
+
+    def stream(self, messages: list[dict], on_delta: Callable[[str, str], None]) -> Reply:
+        """The reply to `messages`; `on_delta(answer, reasoning)` gets the new text of each as it arrives."""
         extra = {} if self.temperature is None else {'temperature': self.temperature}
-        r = self.client.chat.completions.create(model=self.model, messages=messages, **extra)
-        u = r.usage
-        usage = {'input_tokens': u.prompt_tokens, 'output_tokens': u.completion_tokens} if u else {}
-        return Reply(text=r.choices[0].message.content or '', model=r.model, stop=r.choices[0].finish_reason or '', usage=usage)
+        chunks = self.client.chat.completions.create(
+            model=self.model, messages=messages, stream=True, stream_options={'include_usage': True}, **extra
+        )
+        text, model, stop, usage = [], '', '', {}
+        for c in chunks:
+            model = c.model or model
+            if c.usage:  # the last chunk, with no choices
+                usage = {'input_tokens': c.usage.prompt_tokens, 'output_tokens': c.usage.completion_tokens}
+            for choice in c.choices[:1]:
+                answer, reasoning = choice.delta.content or '', getattr(choice.delta, 'reasoning_content', None) or ''
+                if answer or reasoning:
+                    text.append(answer)
+                    on_delta(answer, reasoning)
+                stop = choice.finish_reason or stop
+        return Reply(text=''.join(text), model=model, stop=stop, usage=usage)

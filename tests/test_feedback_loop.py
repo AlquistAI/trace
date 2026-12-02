@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 
 from alquist_trace import cli, providers
+from alquist_trace.files import read_json
 from alquist_trace.providers import Reply
+from alquist_trace.steps import generate as generate_step
 
 from .conftest import DEMO
 
@@ -205,3 +207,39 @@ def test_a_whole_run_from_a_compile_error_to_an_evaluated_policy_with_a_repaired
     (scored,) = json.loads(capsys.readouterr().out)['runs']
     assert (scored['pack'], scored['task'], scored['status']) == ('demo_equipment_harbourlight', 't1_loan', 'pass')
     assert (scored['cited_rules'], scored['valid_cited_rules']) == (2, 1)
+
+
+class Streaming(Scripted):
+    """Streams each answer in two chunks after some reasoning, and notes what the run folder shows in between."""
+
+    run_dir: Path
+    seen: list[tuple[str, dict | None]] = []
+
+    def stream(self, messages, on_delta):
+        Scripted.calls.append(messages)
+        text = f'Here you go.\n\n```rego\n{Scripted.answers.pop(0)}```'
+        half = len(text) // 2
+        on_delta('', 'Let me think.')
+        on_delta(text[:half], '')
+        turn = sorted((Streaming.run_dir / 'turns').glob('*'))[-1]
+        reasoning = turn / 'reasoning.partial.json'
+        Streaming.seen.append(((turn / 'answer.partial.md').read_text(encoding='utf-8'), read_json(reasoning) if reasoning.is_file() else None))
+        on_delta(text[half:], '')
+        return Reply(text=text, model='fake', stop='stop', usage={'input_tokens': 10, 'output_tokens': 20})
+
+
+def test_a_streaming_model_shows_its_answer_in_the_run_folder_while_it_writes_and_the_final_files_are_as_before(tmp_path, monkeypatch):
+    monkeypatch.setattr(generate_step, 'PARTIAL_EVERY', 0)  # every chunk at once, not at most twice a second
+    providers.register('streaming', Streaming)
+    run_dir = Streaming.run_dir = tmp_path / 'run'
+    Streaming.seen, Scripted.answers = [], [BROKEN, GOOD]
+
+    assert cli.main(['run', str(DEMO), 't1_loan', '--run-dir', str(run_dir), '--provider', 'streaming']) == 0
+
+    first = f'Here you go.\n\n```rego\n{BROKEN}```'
+    assert Streaming.seen[0] == (first[: len(first) // 2], {'characters': len('Let me think.')})
+    assert len(Streaming.seen) == 2
+    assert not list(run_dir.rglob('*.partial.*'))
+    assert (run_dir / 'turns' / '01' / 'answer.md').read_text(encoding='utf-8') == first
+    assert (run_dir / 'policy.rego').read_text(encoding='utf-8') == GOOD
+    assert generated(run_dir)['usage'] == {'input_tokens': 20, 'output_tokens': 40}

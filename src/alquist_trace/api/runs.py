@@ -19,6 +19,7 @@ left queued or running as error on start-up. Every status.json write goes throug
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import shutil
@@ -155,14 +156,27 @@ def reverify(path: Path) -> None:
 def progress(path: Path, status: dict, stages: list[str]) -> dict | None:
     """Where a running run is, from the files its stages left so far: `stage`, the stage going on (the first of
     `stages`, in run order, without a record in stages/); `stages`, all of them; `turn`, the number of the model turn
-    while the generate stage goes on, and `max_turns`, the most it may take there. None when the run is not running."""
+    while the generate stage goes on, and `max_turns`, the most it may take there; `answer`, that turn's answer so far,
+    and `reasoning`, how many characters of reasoning the model sent in it (each None until the provider streams
+    some). None when the run is not running."""
     if status.get('state') != 'running':
         return None
     recorded = {p.stem.split('-', 1)[-1] for p in (path / 'stages').glob('*.json')}
     stage = next((s for s in stages if s not in recorded), None)
-    turn = len([p for p in (path / 'turns').glob('*') if p.is_dir()]) if stage == 'generate' else 0
     generating = stage == 'generate'
-    return {'stage': stage, 'stages': stages, 'turn': turn or None, 'max_turns': MAX_TURNS if generating else None}
+    turns = sorted(p for p in (path / 'turns').glob('*') if p.is_dir()) if generating else []
+    answer = read_text(turns[-1] / 'answer.partial.md') if turns else None
+    reasoning = read_text(turns[-1] / 'reasoning.partial.json') if turns else None
+    return {'stage': stage, 'stages': stages, 'turn': len(turns) or None, 'max_turns': MAX_TURNS if generating else None,
+            'answer': answer, 'reasoning': json.loads(reasoning)['characters'] if reasoning else None}  # fmt: skip
+
+
+def read_text(path: Path) -> str | None:
+    """The text of a file that may go any moment (a partial answer); None when it is not there."""
+    try:
+        return path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return None
 
 
 def verification(path: Path) -> dict:
