@@ -1,43 +1,79 @@
-"""Stage generate: one prompt to the model, its answer and the policy extracted from it.
+"""Stage generate: the prompt to the model, then up to MAX_TURNS turns of answer and feedback, and the policy.
 
-RUN_DIR/prompt.json    the messages sent (or that would be sent, in a dry run)
-RUN_DIR/prompt.md      the same, readable
-RUN_DIR/answer.md      the model's answer
-RUN_DIR/policy.rego    the policy in the answer; absent when the answer has none
+After each answer the policy is checked (see feedback.py: a policy at all, `opa check`, the package, the public
+examples); a failure goes back to the model as the next user message. The loop ends with the first passing answer or
+after MAX_TURNS turns. Hidden tests are never used.
+
+RUN_DIR/prompt.json         the first turn's messages (or those that would be sent, in a dry run)
+RUN_DIR/prompt.md           the same, readable
+RUN_DIR/turns/NN/prompt.json   the messages of turn NN (1-based): the prompt plus earlier answers and feedback
+RUN_DIR/turns/NN/answer.md     the model's answer in turn NN
+RUN_DIR/turns/NN/check.json    {passed, feedback}: the check of that answer; feedback is the message sent back
+RUN_DIR/answer.md           the last answer
+RUN_DIR/policy.rego         the policy in the last answer; absent when it has none
 """
 
 from __future__ import annotations
 
+import shutil
+
 from pydantic import BaseModel, Field
 
 from .. import providers
+from ..feedback import feedback
 from ..files import write_json
 from ..packs import read_task
 from ..prompt import as_markdown, build_messages, extract_rego
+
+MAX_TURNS = 4
 
 
 class Generated(BaseModel):
     dry_run: bool = Field(description='Only the prompt was written; no model was called.')
     model: str = Field(default='', description='The model that answered, as the provider reports it.')
-    stop: str = Field(default='', description='The finish reason, as the provider reports it.')
-    usage: dict = Field(default_factory=dict, description='Token counts, when the provider gives them.')
-    has_policy: bool = Field(default=False, description='The answer contained a policy (written to policy.rego).')
+    stop: str = Field(default='', description="The last turn's finish reason, as the provider reports it.")
+    usage: dict = Field(default_factory=dict, description='Token counts summed over the turns, when the provider gives them.')
+    has_policy: bool = Field(default=False, description='The last answer contained a policy (written to policy.rego).')
+    turns: int = Field(default=0, description='Model turns taken (at most MAX_TURNS).')
+    passed: bool = Field(default=False, description='The last policy compiles, has the right package and passes the public examples.')
+    feedback: list[str] = Field(default_factory=list, description='The check result of each turn that failed, in order.')
 
 
 async def generate(inputs, deps) -> Generated:
     request = inputs['request']
     run_dir = deps.run_dir
-    messages = build_messages(read_task(run_dir / 'input'))
+    task = read_task(run_dir / 'input')
+    messages = build_messages(task)
     write_json(run_dir / 'prompt.json', messages)
     (run_dir / 'prompt.md').write_text(as_markdown(messages), encoding='utf-8')
     for stale in ('answer.md', 'policy.rego'):  # a repeated step must not leave the previous answer behind
         (run_dir / stale).unlink(missing_ok=True)
+    shutil.rmtree(run_dir / 'turns', ignore_errors=True)
     if request.dry_run:
         return Generated(dry_run=True)
 
-    reply = providers.make(request.provider).complete(messages)
+    provider = providers.make(request.provider)
+    result = Generated(dry_run=False)
+    for turn in range(1, MAX_TURNS + 1):
+        turn_dir = run_dir / 'turns' / f'{turn:02d}'
+        turn_dir.mkdir(parents=True)
+        write_json(turn_dir / 'prompt.json', messages)
+        reply = provider.complete(messages)
+        (turn_dir / 'answer.md').write_text(reply.text, encoding='utf-8')
+        problem = feedback(task, reply.text)
+        write_json(turn_dir / 'check.json', {'passed': problem is None, 'feedback': problem})
+        result.turns, result.model, result.stop, result.passed = turn, reply.model, reply.stop, problem is None
+        for key, count in reply.usage.items():
+            if isinstance(count, int):
+                result.usage[key] = result.usage.get(key, 0) + count
+        if problem is None:
+            break
+        result.feedback.append(problem)
+        messages = [*messages, {'role': 'assistant', 'content': reply.text}, {'role': 'user', 'content': problem}]
+
     (run_dir / 'answer.md').write_text(reply.text, encoding='utf-8')
     policy = extract_rego(reply.text)
     if policy is not None:
         (run_dir / 'policy.rego').write_text(policy, encoding='utf-8')
-    return Generated(dry_run=False, model=reply.model, stop=reply.stop, usage=reply.usage, has_policy=policy is not None)
+    result.has_policy = policy is not None
+    return result
