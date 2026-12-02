@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from .citations.numbered import numbered_documents
 from .packs import Task
@@ -42,6 +43,8 @@ The policy's `input` conforms to this JSON Schema:
 
 {examples}
 
+{rego_card}
+
 # Output contract
 
 - One Rego module in OPA v1 syntax: `if` before rule bodies, `contains` for multi-value rules.
@@ -54,6 +57,9 @@ The policy's `input` conforms to this JSON Schema:
 - Helper rules and functions are allowed.
 
 Reply with the complete policy in a single ```rego code block."""
+
+# a one-page Rego v1 summary written from the OPA documentation, part of every prompt
+REGO_CARD = Path(__file__).with_name('rego_reference.md').read_text(encoding='utf-8').strip()
 
 _REGO_BLOCK = re.compile(r'```[ \t]*rego[^\n]*\n(.*?)```', re.DOTALL | re.IGNORECASE)
 _ANY_BLOCK = re.compile(r'```[^\n]*\n(.*?)```', re.DOTALL)
@@ -91,6 +97,7 @@ def build_messages(task: Task) -> list[dict]:
         statement=task.statement.strip(),
         schema=json.dumps(task.schema, indent=1),
         examples=_examples(task),
+        rego_card=REGO_CARD,
         package=task.package,
         rules=_rules(task),
     )

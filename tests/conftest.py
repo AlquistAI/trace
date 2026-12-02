@@ -6,7 +6,8 @@ import pytest
 
 from alquist_trace import opa
 
-PACKS = Path(__file__).resolve().parents[1] / 'packs'
+REPO = Path(__file__).resolve().parents[1]
+PACKS = REPO / 'packs'
 DEMO = PACKS / 'demo_equipment_harbourlight'
 
 
