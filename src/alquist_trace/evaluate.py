@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import subprocess
 import tempfile
 from collections import defaultdict
@@ -28,7 +27,6 @@ from .packs import PackError, read_task
 
 BUNDLED_PACKS = opa.REPO / 'packs'
 VERIFIED = ('valid', 'repaired')
-_PACKAGE = re.compile(r'^\s*package\s+([\w.]+)', re.MULTILINE)
 _HARNESS = '__trace_eval'
 
 
@@ -121,15 +119,6 @@ def evaluate_cases(policy: str, package: str, outputs: list[str], inputs: list[d
         return out
 
 
-def check(policy: str) -> str:
-    """OPA's compile errors for `policy`, empty when it compiles."""
-    with tempfile.TemporaryDirectory(prefix='trace-eval-') as name:
-        path = Path(name) / 'policy.rego'
-        path.write_text(policy, encoding='utf-8')
-        done = _opa(['check', str(path)])
-    return '' if done.returncode == 0 else (done.stderr or done.stdout).strip().replace(str(path), 'policy.rego')
-
-
 # --- comparing values -------------------------------------------------------------------------------------------
 
 
@@ -205,12 +194,12 @@ def mismatches(got: dict | str, expected: dict, outputs: dict[str, dict]) -> lis
 def score_policy(policy: str | None, task: HiddenTask) -> dict:
     if policy is None:
         return {'status': 'no_policy', 'passed': False}
-    error = check(policy)
+    error = opa.check(policy)
     if error:
         return {'status': 'compile_error', 'passed': False, 'error': error[:400]}
-    match = _PACKAGE.search(policy)
-    if not match or match.group(1) != task.package:
-        return {'status': 'wrong_package', 'passed': False, 'error': f'declares {match.group(1) if match else "no package"}, expected {task.package}'}
+    package = opa.package_of(policy)
+    if package != task.package:
+        return {'status': 'wrong_package', 'passed': False, 'error': f'declares {package or "no package"}, expected {task.package}'}
     got = evaluate_cases(policy, task.package, list(task.outputs), [t['input'] for t in task.tests])
     failed = [(t, problems) for t, g in zip(task.tests, got, strict=True) if (problems := mismatches(g, t['expected'], task.outputs))]
     result = {'status': 'wrong' if failed else 'pass', 'passed': not failed, 'tests': len(task.tests), 'failed': len(failed)}

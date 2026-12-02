@@ -125,7 +125,7 @@ def test_invalid_citations_are_warnings_and_the_cited_policy_stays_valid_rego(tm
     run(tmp_path, CITED)
     run_dir = tmp_path / 'run'
 
-    record = json.loads((run_dir / 'stages' / '03-verify.json').read_text(encoding='utf-8'))
+    record = json.loads((run_dir / 'stages' / '04-verify.json').read_text(encoding='utf-8'))
     assert len(record['data']['warnings']) == 2
     checked = subprocess.run([str(opa_binary), 'check', str(run_dir / 'policy.rego')], capture_output=True, text=True)
     assert checked.returncode == 0, checked.stderr

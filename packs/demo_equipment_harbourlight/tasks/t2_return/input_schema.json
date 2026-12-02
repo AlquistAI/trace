@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requested", "due", "returned", "item_value", "damaged", "damage_report_working_days"],
+  "properties": {
+    "requested": {"type": "string", "format": "date", "description": "the date the loan was requested"},
+    "due": {"type": "string", "format": "date", "description": "the Due date of the loan"},
+    "returned": {"type": "string", "format": "date", "description": "the date the item was returned"},
+    "item_value": {"type": "number", "minimum": 0, "description": "replacement value of the item in EUR"},
+    "damaged": {"type": "boolean", "description": "the item came back damaged"},
+    "damage_report_working_days": {"type": "integer", "minimum": 0, "description": "working days from the discovery of the damage to its report to the equipment desk; 0 when the item is not damaged"}
+  }
+}

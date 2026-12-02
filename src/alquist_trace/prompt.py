@@ -1,13 +1,14 @@
 """The prompt for one task, and how the policy is read back from the model's answer.
 
-One user message holds every norm document with line numbers, the task statement, the input schema, the public
-examples and the output contract. Hidden tests are never part of it.
+One user message holds the norm documents with line numbers (all of them, or the parts retrieved for the task),
+the task statement, the input schema, the public examples and the output contract. Hidden tests are never part of it.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from .citations import rego as citations
 from .citations.numbered import numbered_documents
@@ -22,8 +23,8 @@ TEMPLATE = """Implement part of the norms of {organisation} as an OPA Rego polic
 
 # Norm documents
 
-These {n_docs} documents are the complete, current norms. Each line starts with its line number. Later documents
-may amend earlier ones, and definitions apply to every document unless one states otherwise.
+{documents_note}
+Later documents may amend earlier ones, and definitions apply to every document unless one states otherwise.
 
 {documents}
 
@@ -42,6 +43,8 @@ The policy's `input` conforms to this JSON Schema:
 # Public examples
 
 {examples}
+
+{rego_card}
 
 # Output contract
 
@@ -72,6 +75,9 @@ max_days := 21
 
 Reply with the complete policy in a single ```rego code block."""
 
+# a one-page Rego v1 summary written from the OPA documentation, part of every prompt
+REGO_CARD = Path(__file__).with_name('rego_reference.md').read_text(encoding='utf-8').strip()
+
 _REGO_BLOCK = re.compile(r'```[ \t]*rego[^\n]*\n(.*?)```', re.DOTALL | re.IGNORECASE)
 _ANY_BLOCK = re.compile(r'```[^\n]*\n(.*?)```', re.DOTALL)
 _OPEN_REGO_BLOCK = re.compile(r'```[ \t]*rego[^\n]*\n(.*)\Z', re.DOTALL | re.IGNORECASE)
@@ -96,18 +102,31 @@ def _rules(task: Task) -> str:
     return '\n'.join(lines)
 
 
-def build_messages(task: Task) -> list[dict]:
-    """Chat messages (system, user) for one task."""
+FULL_NOTE = 'These {n} documents are the complete, current norms. Each line starts with its line number.'
+EXCERPTS_NOTE = (
+    'These are the parts of the norms retrieved for this task; documents marked shown="all" are complete. Each line\n'
+    'starts with its line number in the full document, and lines left out are marked.'
+)
+
+
+def build_messages(task: Task, excerpts: str | None = None) -> list[dict]:
+    """Chat messages (system, user) for one task: with every norm document in full, or with `excerpts`, the
+    retrieved parts of them (retrieval.excerpts)."""
     # packs mark their organisation as '(fictional)'; that remark is not part of the name the norms use
     organisation = re.sub(r'\s*\([^)]*fictional[^)]*\)', '', task.pack.get('organisation', 'the organisation'))
-    documents = numbered_documents([(f'{i:02d}', d.name, d.lines) for i, d in enumerate(task.documents, 1)])
+    if excerpts is None:
+        documents = numbered_documents([(f'{i:02d}', d.name, d.lines) for i, d in enumerate(task.documents, 1)])
+        note = FULL_NOTE.format(n=len(task.documents))
+    else:
+        documents, note = excerpts, EXCERPTS_NOTE
     user = TEMPLATE.format(
         organisation=organisation,
-        n_docs=len(task.documents),
+        documents_note=note,
         documents=documents,
         statement=task.statement.strip(),
         schema=json.dumps(task.schema, indent=1),
         examples=_examples(task),
+        rego_card=REGO_CARD,
         package=task.package,
         rules=_rules(task),
         citation_syntax=citations.SYNTAX,

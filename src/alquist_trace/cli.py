@@ -2,14 +2,16 @@
 
   trace run PACK TASK [--run-dir DIR] [--provider NAME] [--dry-run]   every stage -> a new run folder
   trace load PACK TASK RUN_DIR                                       only load: the inputs into RUN_DIR/input/
-  trace generate RUN_DIR [--provider NAME] [--dry-run]               only generate: prompt, answer, policy.rego
+  trace retrieve RUN_DIR                                             only retrieve: the clauses for the task -> retrieval.json
+  trace generate RUN_DIR [--provider NAME] [--dry-run]               only generate: prompt, up to 4 turns, policy.rego
   trace verify RUN_DIR                                               only verify: the citations of policy.rego
   trace eval RUN... [--packs PATH]... [--json]                       score runs on the hidden tests of their pack
 
 PACK is a norm pack folder (e.g. packs/demo_equipment_harbourlight), TASK a task id in it (e.g. t1_loan).
 Without --run-dir a run goes to $TRACE_STORAGE (default ./runs)/<time>-<task>. --dry-run writes the prompt and
 calls no model. The model comes from the environment (.env is read): LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY,
-LLM_MODEL. Prints a JSON summary of the stages that ran.
+LLM_MODEL; the embeddings for retrieval: TRACE_EMBEDDINGS (a model name, 'hash' or 'none'), EMBED_BASE_URL,
+EMBED_API_KEY, and its budget TRACE_RETRIEVAL_TOKENS. Prints a JSON summary of the stages that ran.
 
 eval reports the solve rate (runs whose policy passes every hidden test, run with OPA) and the share of cited rules
 with a valid citation, per task and overall. RUN is a run folder or a folder of runs. The hidden tests come from the
@@ -59,7 +61,9 @@ def parser() -> argparse.ArgumentParser:
     lo.add_argument('pack', type=Path)
     lo.add_argument('task')
     lo.add_argument('run_dir', type=Path)
-    g = sub.add_parser('generate', help='only generate: prompt, answer and policy.rego in RUN_DIR')
+    re_ = sub.add_parser('retrieve', help='only retrieve: the clauses relevant to the task -> RUN_DIR/retrieval.json')
+    re_.add_argument('run_dir', type=Path)
+    g = sub.add_parser('generate', help='only generate: prompt, up to 4 turns of answer and feedback, policy.rego in RUN_DIR')
     g.add_argument('run_dir', type=Path)
     model_options(g)
     v = sub.add_parser('verify', help='only verify: check the citations of RUN_DIR/policy.rego -> citations.json')
