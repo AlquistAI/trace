@@ -20,10 +20,36 @@ export interface DocumentInfo {
   lines: number;
 }
 
+/** One checked citation: `from`/`to` are where the quote really is, `cited_from`/`cited_to` what the policy says. */
+export interface Citation {
+  document: string;
+  from: number;
+  to: number;
+  cited_from: number;
+  cited_to: number;
+  quote: string;
+  status: 'valid' | 'repaired' | 'invalid';
+  reason: string;
+}
+
+/** A rule of the policy with its citations; its status is the worst of them, uncited without any. */
+export interface RuleCitations {
+  rule: string;
+  head: string;
+  /** 1-based line of the policy where the rule starts. */
+  line: number;
+  status: Citation['status'] | 'uncited';
+  citations: Citation[];
+}
+
+export interface CitationMap {
+  rules: RuleCitations[];
+}
+
 /** The verification of the current policy: the check of the last answer and the citation map. */
 export interface Verification {
   check: { passed: boolean; feedback: string | null } | null;
-  citations: Record<string, unknown> | null;
+  citations: CitationMap | null;
 }
 
 /** A run with what the review page shows: its norm documents, current policy and verification results. */

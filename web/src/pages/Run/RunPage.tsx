@@ -11,7 +11,8 @@ import { api } from '../../api/client';
 import type { RunDetail } from '../../api/types';
 import { NAV_SLOT_ID } from '../../components/Layout/AppShell';
 import SplitPane from '../../components/Layout/SplitPane';
-import NormPane from '../../components/Norms/NormPane';
+import NormPane, { type CitationRequest } from '../../components/Norms/NormPane';
+import CitationWarnings from '../../components/Policy/CitationWarnings';
 import PolicyEditor from '../../components/Policy/PolicyEditor';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
@@ -84,6 +85,8 @@ export default function RunPage() {
   const { id = '' } = useParams<{ id: string }>();
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cite, setCite] = useState<CitationRequest | null>(null);
+  const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -133,7 +136,16 @@ export default function RunPage() {
         storageKey="trace.split"
         left={
           run.policy !== null ? (
-            <PolicyEditor policy={run.policy} />
+            <>
+              <CitationWarnings map={run.verification.citations} onReveal={(line) => setReveal((r) => ({ line, nonce: (r?.nonce ?? 0) + 1 }))} />
+              <PolicyEditor
+                policy={run.policy}
+                citationMap={run.verification.citations}
+                documents={run.documents}
+                onCite={(c) => setCite((prev) => ({ ...c, nonce: (prev?.nonce ?? 0) + 1 }))}
+                reveal={reveal}
+              />
+            </>
           ) : isActive(run.state) ? (
             <Center>
               <Spinner $size={20} /> Generating the policy…
@@ -142,7 +154,7 @@ export default function RunPage() {
             <Center>No policy in this run.</Center>
           )
         }
-        right={<NormPane runId={run.id} documents={run.documents} />}
+        right={<NormPane runId={run.id} documents={run.documents} cite={cite} />}
       />
     </>
   );

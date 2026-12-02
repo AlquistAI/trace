@@ -158,3 +158,22 @@ def test_the_api_is_described_by_its_openapi_schema(api):
     paths = api.get('/openapi.json').json()['paths']
     assert {'/api/packs', '/api/runs', '/api/runs/{rid}', '/api/runs/{rid}/documents/{name}'} <= set(paths)
     assert set(paths['/api/packs']) == {'get', 'post'} and set(paths['/api/runs']) == {'get', 'post'}
+
+
+def test_a_run_gives_the_citation_map_of_its_policy_rule_by_rule(api, storage, opa_binary):
+    cited = POLICY.replace(
+        '# Policy 2.1 and its exception 2.2\n',
+        '# [[01_equipment_policy.md:15-15]] "A loan of Equipment shall not exceed 14 calendar days."\n'
+        '# [[01_equipment_policy.md:90-91]] "Loans are free of charge."\n',
+    )
+    (storage.parent / 'answer.md').write_text(f'```rego\n{cited}```\n', encoding='utf-8')
+
+    run = finished(api, api.post('/api/runs', json={'pack': 'demo_equipment_harbourlight', 'task': 't1_loan'}).json()['id'])
+
+    rule = next(r for r in run['verification']['citations']['rules'] if r['rule'] == 'max_days')
+    assert (rule['status'], rule['line']) == ('invalid', cited.splitlines().index('max_days := 30 if permanent') + 1)
+    valid, invalid = rule['citations']
+    assert (valid['document'], valid['from'], valid['to'], valid['status']) == ('01_equipment_policy.md', 15, 15, 'valid')
+    assert (invalid['cited_from'], invalid['cited_to'], invalid['status']) == (90, 91, 'invalid') and invalid['reason']
+    schemas = api.get('/openapi.json').json()['components']['schemas']
+    assert schemas['Citation']['properties']['status']['enum'] == ['valid', 'repaired', 'invalid']  # typed for clients

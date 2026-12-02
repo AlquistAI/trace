@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -66,12 +66,32 @@ class Check(BaseModel):
     feedback: str | None = Field(default=None, description='What failed, as sent back to the model; null when it passed.')
 
 
+class Citation(BaseModel):
+    document: str = Field(description='The cited norm document; empty for a malformed citation.')
+    from_: int = Field(alias='from', description='First line (1-based) where the quote is; repaired when needed.')
+    to: int = Field(description='Last line (1-based) where the quote is.')
+    cited_from: int = Field(description='First line as the policy cites it.')
+    cited_to: int = Field(description='Last line as the policy cites it.')
+    quote: str = Field(description='The quoted text; for a valid or repaired citation the exact text of those lines.')
+    status: Literal['valid', 'repaired', 'invalid']
+    reason: str = Field(default='', description='Why the citation is invalid or how it was repaired.')
+
+
+class RuleCitations(BaseModel):
+    rule: str = Field(description='The name of the rule.')
+    head: str = Field(description='The first line of the rule.')
+    line: int = Field(description='The 1-based line of the policy where the rule starts.')
+    status: Literal['valid', 'repaired', 'invalid', 'uncited'] = Field(description='The worst status of its citations; uncited without any.')
+    citations: list[Citation]
+
+
+class CitationMap(BaseModel):
+    rules: list[RuleCitations] = Field(description='Every rule of the policy, in order.')
+
+
 class Verification(BaseModel):
     check: Check | None = Field(default=None, description='The check of the last answer; null before the first answer.')
-    citations: dict | None = Field(
-        default=None,
-        description='The citation map (rules with their citations and status valid, repaired, invalid or uncited); null without a policy.',
-    )
+    citations: CitationMap | None = Field(default=None, description='The citation map; null without a policy.')
 
 
 class RunDetail(Run):

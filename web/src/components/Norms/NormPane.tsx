@@ -1,13 +1,16 @@
 /**
- * The norm documents of a run: pick one, read it with its line numbers, search in it.
+ * The norm documents of a run: pick one, read it with its line numbers, search in it. An opened citation switches
+ * to its document, scrolls to its lines and highlights them.
  */
-import { useCallback, useDeferredValue, useEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { FileText } from 'lucide-react';
 import { api } from '../../api/client';
 import type { DocumentInfo } from '../../api/types';
+import type { OpenedCitation } from '../Policy/citations';
 import SearchBox, { BottomBar } from './SearchBox';
 import TextView from './TextView';
+import type { CiteRequest } from './viewerShared';
 
 const Pane = styled.div`
   flex: 1;
@@ -67,7 +70,16 @@ const Empty = styled.div`
 
 type Loaded = { name: string; lines?: string[]; error?: string };
 
-export default function NormPane({ runId, documents }: { runId: string; documents: DocumentInfo[] }) {
+/** A citation to show; a new `nonce` shows it again (a second click on the same citation). */
+export type CitationRequest = OpenedCitation & { nonce: number };
+
+interface Props {
+  runId: string;
+  documents: DocumentInfo[];
+  cite?: CitationRequest | null;
+}
+
+export default function NormPane({ runId, documents, cite = null }: Props) {
   const [active, setActive] = useState<string | null>(documents[0]?.name ?? null);
   const [doc, setDoc] = useState<Loaded | null>(null);
   const [query, setQuery] = useState('');
@@ -78,6 +90,15 @@ export default function NormPane({ runId, documents }: { runId: string; document
   useEffect(() => {
     if (!active && documents.length) setActive(documents[0].name);
   }, [active, documents]);
+
+  useEffect(() => {
+    if (cite && documents.some((d) => d.name === cite.document)) setActive(cite.document);
+  }, [cite, documents]);
+
+  const shown: CiteRequest | null = useMemo(
+    () => (cite && cite.document === active ? { quote: cite.quote, lineStart: cite.lineStart, lineEnd: cite.lineEnd, nonce: cite.nonce } : null),
+    [cite, active],
+  );
 
   useEffect(() => {
     if (!active) return;
@@ -115,7 +136,7 @@ export default function NormPane({ runId, documents }: { runId: string; document
       <TextView
         key={active}
         lines={doc.lines ?? []}
-        cite={null}
+        cite={shown}
         query={deferredQuery.trim()}
         activeIndex={matchIdx}
         onCount={onCount}
