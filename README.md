@@ -121,8 +121,7 @@ To make it built in, add one line to `PROVIDERS` in `src/alquist_trace/providers
 
 ## Displaying results
 
-**In the web.** The first page lists the bundled norm packs (and any you upload as a folder in the NormRego
-layout), their tasks, and earlier runs. Starting a run shows its progress. The run page has the policy in a code
+**In the web.** The first page lists the bundled norm packs (and any you upload as a norm pack folder), their tasks, and earlier runs. Starting a run shows its progress. The run page has the policy in a code
 editor with Rego highlighting on the left and the norm documents with line numbers on the right, with a divider you
 can drag. Citations are clickable: a click switches the right pane to the cited document, scrolls to the lines and
 highlights them, and hovering shows the cited text. Rules with invalid citations are listed with their warnings.
@@ -152,10 +151,10 @@ at `/docs` (http://localhost:8000/docs).
 solve rate (runs whose policy passes every hidden test) and citation validity (the share of cited rules whose
 citations are valid or repaired), per task and overall. `RUN` is a run folder or a folder of runs. The hidden tests
 come from the run's pack, looked up by id in the bundled `packs/` or in each `--packs PATH`. That path can be a pack
-or a folder of packs, for example a checkout of the NormRego benchmark. `--json` prints the report as JSON.
+or a folder of packs, for example a checkout of a benchmark in the same format. `--json` prints the report as JSON.
 
 ```bash
-uv run trace eval runs/ --packs ../normrego/packs
+uv run trace eval runs/ --packs ../benchmark/packs
 ```
 
 ## Linking output to source lines
@@ -237,7 +236,7 @@ src/alquist_trace/
   cli.py              the trace command
   pipeline/           runs the stages of config/pipeline.yaml on a run folder
   steps/              the stages: load, retrieve, generate, verify
-  packs.py            norm packs and tasks in the NormRego format
+  packs.py            norm packs and tasks (see docs/norm-packs.md)
   retrieval.py        hybrid search (embeddings + BM25) over the norm documents
   prompt.py           the prompt, with the Rego v1 reference card rego_reference.md
   feedback.py         the check of an answer between turns (opa check, package, public examples)
