@@ -61,4 +61,4 @@ From the demo's `t1_loan`:
 - **Command line:** `uv run trace run path/to/my_pack my_task` (add `--dry-run` to see only the prompt), then
   `uv run trace eval runs/ --packs path/to/my_pack` if the task has hidden tests.
 
-What a run does and what it writes is in the [README](../README.md#displaying-results).
+What a run does and what it writes is in [Running Trace and reading the results](usage.md).

@@ -9,7 +9,7 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
 - `evaluate.check_cases` is the one check of a policy on cases: the feedback loop, the verify stage and `trace eval`
   all go through it.
 - `packs/`: bundled norm packs (fictional). Hidden files of a task (`reference.rego`, `tests.json`) never reach a run.
-- `tests/test_docs.py` keeps the README configuration reference, `.env.example`, `docker-compose.yml` and
+- `tests/test_docs.py` keeps `docs/configuration.md`, `.env.example`, `docker-compose.yml` and
   `examples/t1_loan_answer.md` in step with the code.
 - Review rules: `CODING_STANDARDS.md`.
 
