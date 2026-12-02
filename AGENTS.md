@@ -8,7 +8,8 @@ Turns corporate norms into OPA Rego policies whose rules cite the norm text they
   folder; `steps/` are the stages (load, retrieve, generate, verify); `packs.py` reads norm packs in the NormRego
   format; `retrieval.py` is the hybrid search over the norm documents; `prompt.py` builds the prompt, which includes
   the Rego v1 reference card `rego_reference.md`; `opa.py` runs OPA; `feedback.py` checks an answer between turns
-  (opa check, package, public examples); `providers/` are the LLM providers;
+  (opa check, package, public examples); `evaluate.py` scores runs on the hidden tests of their pack (`trace eval`);
+  `providers/` are the LLM providers;
   `citations/` is the quote matcher and the citation check of a policy;
   `api/` is the FastAPI backend; `cli.py` is the `trace` command.
 - `packs/`: bundled norm packs (fictional). Hidden files of a task (`reference.rego`, `tests.json`) never reach a run.

@@ -1,0 +1,11 @@
+{
+  "id": "tiny_orders",
+  "domain": "procurement",
+  "organisation": "Test Org (fictional)",
+  "title": "Order norms",
+  "summary": "A tiny pack for the tests: one rule document and its definitions.",
+  "docs": [
+    "01_order_rules.md",
+    "02_definitions.md"
+  ]
+}
