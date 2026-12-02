@@ -3,6 +3,7 @@
  * check runs against.
  */
 import { useEffect, useMemo, useRef } from 'react';
+import type { LineSelection } from './CitingRules';
 import styled from 'styled-components';
 import { dotField } from '../../styles/dotField';
 import { clearMarks, markQuote, scrollToCenter } from './domHighlight';
@@ -120,6 +121,24 @@ const Paper = styled.div`
   }
 `;
 
+/** The source lines the current text selection inside `root` covers, or null without one. */
+function selectedLines(root: HTMLElement): LineSelection | null {
+  const sel = root.ownerDocument.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const lines = Array.from(root.querySelectorAll<HTMLElement>('[data-line]'))
+    .filter((e) => {
+      // Only lines the selection covers some of, not one it merely touches at its edge.
+      const r = root.ownerDocument.createRange();
+      r.selectNodeContents(e);
+      // END_TO_START: the selection's start against the line's end; START_TO_END: its end against the line's start.
+      return range.compareBoundaryPoints(Range.END_TO_START, r) < 0 && range.compareBoundaryPoints(Range.START_TO_END, r) > 0;
+    })
+    .map((e) => Number(e.dataset.line));
+  return lines.length ? { from: Math.min(...lines), to: Math.max(...lines) } : null;
+}
+
 export default function TextView({
   lines,
   cite,
@@ -127,7 +146,8 @@ export default function TextView({
   activeIndex,
   onCount,
   onLocate,
-}: ViewerProps & { lines: string[] }) {
+  onSelectLines,
+}: ViewerProps & { lines: string[]; onSelectLines?: (s: LineSelection | null) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // Rendered once per file; highlights are applied to the DOM imperatively so React never re-renders it.
@@ -159,9 +179,13 @@ export default function TextView({
 
   useDomSearch(rootRef, scrollRef, true, query, activeIndex, onCount);
 
+  const reportSelection = () => rootRef.current && onSelectLines?.(selectedLines(rootRef.current));
+
   return (
     <Scroller ref={scrollRef}>
-      <Paper ref={rootRef}>{content}</Paper>
+      <Paper ref={rootRef} onMouseUp={reportSelection} onKeyUp={reportSelection}>
+        {content}
+      </Paper>
     </Scroller>
   );
 }

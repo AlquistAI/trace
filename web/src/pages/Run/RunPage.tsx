@@ -87,6 +87,7 @@ export default function RunPage() {
   const [error, setError] = useState<string | null>(null);
   const [cite, setCite] = useState<CitationRequest | null>(null);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
+  const revealRule = (line: number) => setReveal((r) => ({ line, nonce: (r?.nonce ?? 0) + 1 }));
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -137,7 +138,7 @@ export default function RunPage() {
         left={
           run.policy !== null ? (
             <>
-              <CitationWarnings map={run.verification.citations} onReveal={(line) => setReveal((r) => ({ line, nonce: (r?.nonce ?? 0) + 1 }))} />
+              <CitationWarnings map={run.verification.citations} onReveal={revealRule} />
               <PolicyEditor
                 policy={run.policy}
                 citationMap={run.verification.citations}
@@ -154,7 +155,15 @@ export default function RunPage() {
             <Center>No policy in this run.</Center>
           )
         }
-        right={<NormPane runId={run.id} documents={run.documents} cite={cite} />}
+        right={
+          <NormPane
+            runId={run.id}
+            documents={run.documents}
+            cite={cite}
+            citationMap={run.policy !== null ? run.verification.citations : null}
+            onRule={revealRule}
+          />
+        }
       />
     </>
   );

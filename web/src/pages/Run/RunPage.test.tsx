@@ -256,5 +256,23 @@ free if true
 
       expect(document.querySelector('.cm-rule-focus')?.textContent).toBe('free if true');
     });
+
+    it('lists the rules citing lines selected in a norm document and takes the reviewer to one in the policy', async () => {
+      serve([{ state: 'done', policy: CITED, verification: mapped(citation()) }]);
+      renderRun();
+      await screen.findByText('2.1 Only permanent employees may borrow.');
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Norm document' }), '03_memo.md');
+      const line = (await screen.findByText('need the approval of a manager.')).firstChild!;
+
+      await userEvent.pointer([
+        { keys: '[MouseLeft>]', target: line.parentElement!, node: line, offset: 0 },
+        { target: line.parentElement!, node: line, offset: line.textContent!.length },
+        { keys: '[/MouseLeft]' },
+      ]);
+      const list = screen.getByRole('region', { name: 'Rules citing line 4' });
+      await userEvent.click(within(list).getByRole('button', { name: /needs_approval if input.value > 1500/ }));
+
+      expect(document.querySelector('.cm-rule-focus')?.textContent).toBe('needs_approval if input.value > 1500');
+    });
   });
 });
