@@ -1,131 +1,161 @@
 /**
- * Runs: pick a norm pack (bundled or uploaded) and a task to start a run, and the earlier runs, newest first.
+ * Start page ("/"): a new run (pick a norm pack and a task, or upload a pack first), or the status of the selected run
+ * (`?r=<id>`), and the runs below, newest first.
  */
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
-import { Play, Upload } from 'lucide-react';
+import { Play, Plus, RefreshCw } from 'lucide-react';
 import { api } from '../../api/client';
 import type { Pack, Run } from '../../api/types';
-import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card, { CardLabel } from '../../components/ui/Card';
-import { isActive, POLL_MS, STATE_LABEL, STATE_TONE } from '../state';
+import Spinner from '../../components/ui/Spinner';
+import PackUpload from '../../components/Upload/PackUpload';
+import { dotField } from '../../styles/dotField';
+import { isActive, POLL_MS } from '../state';
+import RunList from './RunList';
+import RunStatusPanel from './RunStatusPanel';
 
 const Page = styled.div`
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 32px 24px;
+  ${dotField};
 `;
 
 const Column = styled.div`
-  max-width: 820px;
+  max-width: 960px;
   margin: 0 auto;
+  padding: 36px 24px 64px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
+`;
+
+const Hero = styled.div`
+  h1 {
+    font-family: ${({ theme }) => theme.fonts.heading};
+    font-size: 30px;
+    line-height: 1.15;
+    text-transform: uppercase;
+  }
+  p {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: ${({ theme }) => theme.colors.mutedText};
+    max-width: 680px;
+  }
+  mark {
+    background: ${({ theme }) => theme.colors.accent};
+    color: #fff;
+    padding: 0 6px;
+  }
 `;
 
 const Form = styled.form`
   display: flex;
   flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.lightGray};
+`;
+
+const Fields = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 14px;
-  margin-top: 12px;
 `;
 
 const Field = styled.label`
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  font-family: ${({ theme }) => theme.fonts.display};
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: ${({ theme }) => theme.colors.mutedText};
 `;
 
 const Select = styled.select`
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: ${({ theme }) => theme.borders.default};
   border-radius: 0;
   background: ${({ theme }) => theme.colors.white};
   color: ${({ theme }) => theme.colors.text};
+  font-family: ${({ theme }) => theme.fonts.body};
   font-size: 14px;
   text-transform: none;
-  letter-spacing: normal;
+  letter-spacing: 0;
   font-weight: 400;
+  &:focus {
+    outline: none;
+    box-shadow: ${({ theme }) => theme.shadows.sm};
+  }
 `;
 
 const Actions = styled.div`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
-`;
-
-/** The folder input is hidden; its label is the visible control. */
-const UploadLabel = styled.label`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  text-decoration: underline;
-  cursor: pointer;
-
-  input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-  }
-`;
-
-const Error = styled.div`
-  color: ${({ theme }) => theme.colors.danger};
-`;
-
-const List = styled.ul`
-  list-style: none;
-  margin-top: 12px;
-`;
-
-const Item = styled(Link)`
-  display: flex;
-  align-items: center;
   gap: 12px;
-  padding: 10px 4px;
-  border-bottom: 1px solid ${({ theme }) => theme.colors.lightGray};
+`;
 
-  &:hover {
-    background: ${({ theme }) => theme.colors.lightGray};
-  }
-  span:first-child {
-    flex: 1;
-    font-weight: 500;
-  }
-  time {
-    font-family: ${({ theme }) => theme.fonts.mono};
-    font-size: 12px;
-    color: ${({ theme }) => theme.colors.mutedText};
+const Big = styled(Button)`
+  font-size: 15px;
+  padding: 14px 26px;
+  box-shadow: ${({ theme }) => theme.shadows.md};
+  &:hover:not(:disabled) {
+    box-shadow: ${({ theme }) => theme.shadows.lg};
   }
 `;
 
-const Muted = styled.p`
-  margin-top: 12px;
+const Hint = styled.div`
+  font-size: 12px;
   color: ${({ theme }) => theme.colors.mutedText};
 `;
 
-/** A file input that picks a whole folder (all browsers support the non-standard attribute). */
-const pickFolder = (el: HTMLInputElement | null) => el?.setAttribute('webkitdirectory', '');
+const SectionHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+`;
+
+const Empty = styled.div`
+  padding: 18px;
+  border: 2px dashed ${({ theme }) => theme.colors.gray};
+  background: ${({ theme }) => theme.colors.white};
+  color: ${({ theme }) => theme.colors.mutedText};
+  font-size: 13px;
+  text-align: center;
+`;
+
+const ErrorText = styled(Empty)`
+  border-color: ${({ theme }) => theme.colors.danger};
+  color: ${({ theme }) => theme.colors.danger};
+`;
+
+const FormError = styled.div`
+  color: ${({ theme }) => theme.colors.danger};
+  font-size: 13px;
+`;
 
 export default function HomePage() {
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('r');
+  const pageRef = useRef<HTMLDivElement>(null);
+
   const [runs, setRuns] = useState<Run[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [packId, setPackId] = useState('');
   const [taskId, setTaskId] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const choosePack = (pack: Pack | undefined) => {
@@ -134,120 +164,140 @@ export default function HomePage() {
   };
   const pack = packs?.find((p) => p.id === packId);
 
-  const load = useCallback(() => {
-    api
-      .listRuns()
-      .then(setRuns)
-      .catch((e: Error) => setError(e.message));
+  const loadRuns = useCallback(async () => {
+    try {
+      setRuns(await api.listRuns());
+      setListError(null);
+    } catch (e) {
+      setListError((e as Error).message);
+    }
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    loadRuns();
+  }, [loadRuns]);
   useEffect(() => {
     api.listPacks().then(
       (found) => {
         setPacks(found);
         choosePack(found[0]);
       },
-      (e: Error) => setError(e.message),
+      (e: Error) => setFormError(`The norm packs could not be loaded: ${e.message}`),
     );
   }, []);
+  // the list keeps the states of going runs fresh as well
   useEffect(() => {
     if (!runs?.some((r) => isActive(r.state))) return;
-    const t = setTimeout(load, POLL_MS);
+    const t = setTimeout(loadRuns, POLL_MS);
     return () => clearTimeout(t);
-  }, [runs, load]);
+  }, [runs, loadRuns]);
 
-  const submit = async (e: FormEvent) => {
+  const select = useCallback((id: string | null) => setParams(id ? { r: id } : {}), [setParams]);
+  const toTop = () => pageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const start = async (e: FormEvent) => {
     e.preventDefault();
-    if (!packId || !taskId) return setError('Choose a norm pack and a task.');
+    if (!packId || !taskId) return setFormError('Choose a norm pack and a task.');
     setBusy(true);
-    setError(null);
+    setFormError(null);
     try {
       const run = await api.createRun(packId, taskId);
-      navigate(`/runs/${run.id}`);
+      select(run.id);
+      loadRuns();
     } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  };
-
-  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    if (!chosen.length) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const added = await api.uploadPack(chosen);
-      setPacks((old) => [...(old ?? []).filter((p) => p.id !== added.id), added]);
-      choosePack(added);
-    } catch (err) {
-      setError(`The norm pack could not be uploaded: ${(err as Error).message}`);
+      setFormError((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
+  const upload = async (files: File[]) => {
+    const added = await api.uploadPack(files);
+    setPacks((old) => [...(old ?? []).filter((p) => p.id !== added.id), added]);
+    choosePack(added);
+  };
+
   return (
-    <Page>
+    <Page ref={pageRef}>
       <Column>
-        <Card>
-          <CardLabel>New run</CardLabel>
-          <Form onSubmit={submit}>
-            <Field>
-              Norm pack
-              <Select aria-label="Norm pack" value={packId} onChange={(e) => choosePack(packs?.find((p) => p.id === e.target.value))}>
-                {packs?.length === 0 && <option value="">No norm pack yet: upload one</option>}
-                {packs?.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                    {p.source === 'uploaded' ? ' (uploaded)' : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field>
-              Task
-              <Select aria-label="Task" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-                {pack?.tasks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {error && <Error role="alert">{error}</Error>}
-            <Actions>
-              <Button type="submit" disabled={busy || !taskId}>
-                <Play size={14} /> Start run
+        <Hero>
+          <h1>
+            Norms to <mark>Rego</mark>
+          </h1>
+          <p>
+            Pick a norm pack and a task. The model writes an OPA Rego policy for it, and every rule of the policy cites
+            the lines of the norm documents it implements; code checks each citation against the text.
+          </p>
+        </Hero>
+
+        {selectedId ? (
+          <RunStatusPanel id={selectedId} onClose={() => select(null)} onStateChange={loadRuns} />
+        ) : (
+          <Card $pad={22}>
+            <CardLabel>New run</CardLabel>
+            <Form onSubmit={start}>
+              <Fields>
+                <Field>
+                  Norm pack
+                  <Select aria-label="Norm pack" value={packId} onChange={(e) => choosePack(packs?.find((p) => p.id === e.target.value))}>
+                    {packs?.length === 0 && <option value="">No norm pack yet: upload one</option>}
+                    {packs?.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                        {p.source === 'uploaded' ? ' (uploaded)' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field>
+                  Task
+                  <Select aria-label="Task" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+                    {pack?.tasks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </Fields>
+              {formError && <FormError role="alert">{formError}</FormError>}
+              <Actions>
+                <Big type="submit" variant="primary" disabled={busy || !taskId}>
+                  {busy ? <Spinner $size={16} /> : <Play size={18} />} Start run
+                </Big>
+                <Hint>A run takes a few minutes; its progress shows here.</Hint>
+              </Actions>
+            </Form>
+            <PackUpload onUpload={upload} disabled={busy} />
+          </Card>
+        )}
+
+        <section>
+          <SectionHead>
+            <CardLabel>Runs</CardLabel>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {selectedId && (
+                <Button size="sm" variant="primary" onClick={() => select(null)} title="Start another run">
+                  <Plus size={12} /> New run
+                </Button>
+              )}
+              <Button size="sm" onClick={loadRuns} title="Refresh the list">
+                <RefreshCw size={12} /> Refresh
               </Button>
-              <UploadLabel>
-                <Upload size={14} /> Upload a norm pack folder
-                <input type="file" multiple ref={pickFolder} onChange={upload} disabled={busy} aria-label="Upload a norm pack folder" />
-              </UploadLabel>
-            </Actions>
-          </Form>
-        </Card>
-        <Card>
-          <CardLabel>Runs</CardLabel>
-          {runs === null ? (
-            <Muted>Loading…</Muted>
+            </div>
+          </SectionHead>
+          {listError ? (
+            <ErrorText>The runs could not be loaded ({listError}).</ErrorText>
+          ) : runs === null ? (
+            <Empty>
+              <Spinner $size={16} />
+            </Empty>
           ) : runs.length === 0 ? (
-            <Muted>No runs yet.</Muted>
+            <Empty>No runs yet.</Empty>
           ) : (
-            <List>
-              {runs.map((r) => (
-                <li key={r.id}>
-                  <Item to={`/runs/${r.id}`}>
-                    <span>{r.name}</span>
-                    <time dateTime={r.created}>{new Date(r.created).toLocaleString()}</time>
-                    <Badge tone={STATE_TONE[r.state]}>{STATE_LABEL[r.state]}</Badge>
-                  </Item>
-                </li>
-              ))}
-            </List>
+            <RunList runs={runs} selectedId={selectedId} onSelect={toTop} />
           )}
-        </Card>
+        </section>
       </Column>
     </Page>
   );

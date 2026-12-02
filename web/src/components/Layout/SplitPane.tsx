@@ -22,17 +22,27 @@ const Side = styled.div`
   flex-direction: column;
 `;
 
+/** The 2px line between the panes, with an invisible 10px grab area around it; green while hovered or focused. */
 const Divider = styled.div`
-  flex: 0 0 6px;
+  position: relative;
+  z-index: 5;
+  flex: 0 0 2px;
   cursor: col-resize;
-  background: ${({ theme }) => theme.colors.lightGray};
-  border-left: ${({ theme }) => theme.borders.default};
-  border-right: ${({ theme }) => theme.borders.default};
+  background: ${({ theme }) => theme.colors.border};
   touch-action: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    right: -4px;
+  }
 
   &:hover,
   &:focus-visible {
-    background: ${({ theme }) => theme.colors.mutedText};
+    background: ${({ theme }) => theme.colors.accent};
     outline: none;
   }
 `;

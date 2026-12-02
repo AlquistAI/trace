@@ -57,8 +57,21 @@ export interface Verification {
   version: number | null;
 }
 
+/**
+ * Where a run is in the pipeline: the stage that runs now (null before the first), all stages in order, and the turn
+ * of the feedback loop out of the most it may take (null outside the generate stage).
+ */
+export interface RunProgress {
+  stage: string | null;
+  stages: string[];
+  turn: number | null;
+  max_turns: number | null;
+}
+
 /** A run with what the review page shows: its norm documents, current policy and verification results. */
 export interface RunDetail extends Run {
+  /** Present while the run goes; absent from a backend that does not report it. */
+  progress?: RunProgress | null;
   documents: DocumentInfo[];
   policy: string | null;
   /** The number of the current policy version (1: as generated); null without a policy. */

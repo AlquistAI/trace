@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -31,10 +31,21 @@ const EARLIER = {
   task: 't1_loan',
 };
 
+const RUNNING = { ...EARLIER, id: 'RUNNING', name: 'Late return fee', state: 'running', task: 't2_return' };
+
+const detail = (run: object, more: object = {}) => ({
+  ...run,
+  documents: [],
+  policy: null,
+  version: null,
+  verification: { check: null, citations: null, warnings: [], version: null },
+  ...more,
+});
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-/** A backend with PACKS and one earlier run; records what is posted. */
-function serve() {
+/** A backend with PACKS and the runs `runs`; GET /api/runs/{id} answers from `details` (by id); records what is posted. */
+function serve({ runs = [EARLIER] as object[], details = {} as Record<string, object | object[]> } = {}) {
   const posted: { path: string; body: BodyInit | null | undefined }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = String(input);
@@ -44,7 +55,12 @@ function serve() {
       if (path === '/api/packs') return json({ id: 'mine', title: 'My norms', organisation: '', source: 'uploaded', tasks: [{ id: 'x', title: 'X task' }] });
     }
     if (path === '/api/packs') return json(PACKS);
-    if (path === '/api/runs') return json([EARLIER]);
+    if (path === '/api/runs') return json(runs);
+    const id = path.match(/^\/api\/runs\/([^/]+)$/)?.[1];
+    const found = id && details[id];
+    // a list of answers is served one after another, the last one again and again
+    if (Array.isArray(found)) return json(found.length > 1 ? found.shift() : found[0]);
+    if (found) return json(found);
     return json({ detail: 'not found' }, 404);
   });
   return posted;
@@ -54,9 +70,9 @@ function OpenedRun() {
   return <p>run page {useParams().id}</p>;
 }
 
-function renderHome() {
+function renderHome(at = '/') {
   renderWithTheme(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[at]}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/runs/:id" element={<OpenedRun />} />
@@ -66,8 +82,8 @@ function renderHome() {
 }
 
 describe('HomePage', () => {
-  it('starts a run on the chosen task of the chosen norm pack and opens it', async () => {
-    const posted = serve();
+  it('starts a run on the chosen task of the chosen norm pack and shows its status', async () => {
+    const posted = serve({ details: { NEW: detail({ ...EARLIER, id: 'NEW', name: 'Late return fee', state: 'queued' }) } });
     renderHome();
 
     const pack = await screen.findByRole('combobox', { name: 'Norm pack' });
@@ -77,18 +93,53 @@ describe('HomePage', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Task' }), 't2_return');
     await userEvent.click(screen.getByRole('button', { name: /start run/i }));
 
-    expect(await screen.findByText('run page NEW')).toBeInTheDocument();
+    const panel = await screen.findByRole('region', { name: 'Late return fee' });
+    expect(within(panel).getByText('Queued')).toBeInTheDocument();
     expect(posted).toHaveLength(1);
     expect(JSON.parse(String(posted[0].body))).toEqual({ pack: 'harbour', task: 't2_return' });
   });
 
-  it('lists earlier runs with their state', async () => {
-    serve();
+  it('shows the stage and turn of a running run', async () => {
+    serve({
+      runs: [RUNNING, EARLIER],
+      details: { RUNNING: detail(RUNNING, { progress: { stage: 'generate', stages: ['load', 'retrieve', 'generate', 'verify'], turn: 2, max_turns: 3 } }) },
+    });
+    renderHome('/?r=RUNNING');
+
+    const panel = await screen.findByRole('region', { name: 'Late return fee' });
+    expect(await within(panel).findByText(/stage 3 of 4: generate/i)).toBeInTheDocument();
+    expect(within(panel).getByText(/turn 2 of 3/i)).toBeInTheDocument();
+    expect(within(panel).getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('opens the run page when it watched the run finish', async () => {
+    serve({ runs: [RUNNING], details: { RUNNING: [detail(RUNNING), detail({ ...RUNNING, state: 'done' })] } });
+    renderHome('/?r=RUNNING');
+    await screen.findByRole('region', { name: 'Late return fee' });
+    // the next poll (POLL_MS) finds it done
+    expect(await screen.findByText('run page RUNNING', {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  it('shows why a run failed', async () => {
+    const failed = { ...EARLIER, id: 'FAILED', state: 'error', error: 'RuntimeError: no policy in the answer' };
+    serve({ runs: [failed], details: { FAILED: detail(failed) } });
+    renderHome('/?r=FAILED');
+
+    const panel = await screen.findByRole('region', { name: 'Equipment loan check' });
+    expect(await within(panel).findByText('RuntimeError: no policy in the answer')).toBeInTheDocument();
+  });
+
+  it('lists earlier runs with their state; a finished one links to its run page, a running one to its status', async () => {
+    serve({ runs: [RUNNING, EARLIER], details: { RUNNING: detail(RUNNING) } });
     renderHome();
 
-    const link = await screen.findByRole('link', { name: /Equipment loan check/ });
-    expect(link).toHaveAttribute('href', '/runs/20261201-100000-abcd');
-    expect(link).toHaveTextContent('Done');
+    const done = await screen.findByRole('link', { name: /Equipment loan check/ });
+    expect(done).toHaveAttribute('href', '/runs/20261201-100000-abcd');
+    expect(done).toHaveTextContent('Done');
+    const running = screen.getByRole('link', { name: /Late return fee/ });
+    expect(running).toHaveTextContent('Running');
+    await userEvent.click(running);
+    expect(await screen.findByRole('region', { name: 'Late return fee' })).toBeInTheDocument();
   });
 
   it('uploads a norm pack folder and selects it', async () => {
@@ -98,7 +149,9 @@ describe('HomePage', () => {
 
     const file = new File(['{"id": "mine"}'], 'pack.json', { type: 'application/json' });
     Object.defineProperty(file, 'webkitRelativePath', { value: 'mine/pack.json' });
-    await userEvent.upload(screen.getByLabelText('Upload a norm pack folder'), file);
+    await userEvent.upload(screen.getByLabelText('Choose a norm pack folder'), file);
+    expect(screen.getByText('mine/pack.json')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /upload norm pack/i }));
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Norm pack' })).toHaveValue('mine'));
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('x');
