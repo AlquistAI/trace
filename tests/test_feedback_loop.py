@@ -86,9 +86,7 @@ def test_public_examples_compare_as_the_hidden_tests_do_unordered_arrays_and_clo
     examples.write_text(json.dumps([{'input': two_items, 'expected': {'total': 5, 'skus': ['a', 'b']}}]), encoding='utf-8')
     # skus is an array<string> "in any order"; the total is off by far less than evaluation tolerates
     Scripted.answers = [
-        'package tiny.orders.total\n\n'
-        'total := sum([t | some item in input.items; t := item.qty * item.price]) + 0.0000001\n\n'
-        'skus := ["b", "a"]\n'
+        'package tiny.orders.total\n\ntotal := sum([t | some item in input.items; t := item.qty * item.price]) + 0.0000001\n\nskus := ["b", "a"]\n'
     ]
 
     assert cli.main(['run', str(pack), 't2_total', '--run-dir', str(tmp_path / 'run')]) == 0
