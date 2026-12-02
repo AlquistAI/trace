@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .. import REPO
+from ..citations.rego import Status
 from ..env import load_env
 from ..files import current_version
 from ..packs import PackError, task_ids, task_meta
@@ -77,7 +78,7 @@ class Citation(BaseModel):
     cited_from: int = Field(description='First line as the policy cites it.')
     cited_to: int = Field(description='Last line as the policy cites it.')
     quote: str = Field(description='The quoted text; for a valid or repaired citation the exact text of those lines.')
-    status: Literal['valid', 'repaired', 'invalid']
+    status: Literal[Status.VALID, Status.REPAIRED, Status.INVALID]
     reason: str = Field(default='', description='Why the citation is invalid or how it was repaired.')
 
 
@@ -85,7 +86,7 @@ class RuleCitations(BaseModel):
     rule: str = Field(description='The name of the rule.')
     head: str = Field(description='The first line of the rule.')
     line: int = Field(description='The 1-based line of the policy where the rule starts.')
-    status: Literal['valid', 'repaired', 'invalid', 'uncited'] = Field(description='The worst status of its citations; uncited without any.')
+    status: Status = Field(description='The worst status of its citations; uncited without any.')
     citations: list[Citation]
 
 

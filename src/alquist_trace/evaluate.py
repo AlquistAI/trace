@@ -21,12 +21,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import opa, packs
-from .citations.rego import citation_map
+from .citations.rego import HOLDS, Status, citation_map
 from .files import current_version, read_json
 from .packs import PackError, read_task
-
-VERIFIED = ('valid', 'repaired')
-
 
 # --- finding the hidden tests -------------------------------------------------------------------------------------
 
@@ -181,8 +178,8 @@ def citation_counts(run_dir: Path, policy: str | None) -> dict:
         rules = citation_map(policy, {d.name: d.lines for d in read_task(run_dir / 'input').documents})
     else:
         rules = []
-    cited = [r for r in rules if r['status'] != 'uncited']
-    return {'rules': len(rules), 'cited_rules': len(cited), 'valid_cited_rules': sum(r['status'] in VERIFIED for r in cited)}
+    cited = [r for r in rules if r['status'] != Status.UNCITED]
+    return {'rules': len(rules), 'cited_rules': len(cited), 'valid_cited_rules': sum(r['status'] in HOLDS for r in cited)}
 
 
 def score_run(run_dir: Path, places: list[Path]) -> dict:

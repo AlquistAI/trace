@@ -17,7 +17,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ..citations.rego import citation_map
+from ..citations.rego import Status, citation_map
 from ..feedback import check_policy
 from ..files import current_version, write_json
 from ..packs import read_task
@@ -60,9 +60,9 @@ def verify_policy(run_dir: Path) -> Verified:
         feedback=problem,
         rules=len(rules),
         cited=sum(bool(r['citations']) for r in rules),
-        valid=count('valid'),
-        repaired=count('repaired'),
-        invalid=count('invalid'),
+        valid=count(Status.VALID),
+        repaired=count(Status.REPAIRED),
+        invalid=count(Status.INVALID),
         warnings=warnings(rules),
     )
 
@@ -73,5 +73,5 @@ def warnings(rules: list[dict]) -> list[str]:
         f'line {r["line"]} {r["head"]}: [[{c["document"]}:{c["cited_from"]}-{c["cited_to"]}]] {c["reason"]}'
         for r in rules
         for c in r['citations']
-        if c['status'] == 'invalid'
+        if c['status'] == Status.INVALID
     ]

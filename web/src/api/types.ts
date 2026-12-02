@@ -20,6 +20,12 @@ export interface DocumentInfo {
   lines: number;
 }
 
+/**
+ * The status of a citation in the citation map (Status in src/alquist_trace/citations/rego.py): valid as cited,
+ * repaired (line numbers fixed from the quote) or invalid; 'uncited' is a rule's only, for one without citations.
+ */
+export type CitationStatus = 'valid' | 'repaired' | 'invalid' | 'uncited';
+
 /** One checked citation: `from`/`to` are where the quote really is, `cited_from`/`cited_to` what the policy says. */
 export interface Citation {
   document: string;
@@ -28,7 +34,7 @@ export interface Citation {
   cited_from: number;
   cited_to: number;
   quote: string;
-  status: 'valid' | 'repaired' | 'invalid';
+  status: Exclude<CitationStatus, 'uncited'>;
   reason: string;
 }
 
@@ -38,7 +44,7 @@ export interface RuleCitations {
   head: string;
   /** 1-based line of the policy where the rule starts. */
   line: number;
-  status: Citation['status'] | 'uncited';
+  status: CitationStatus;
   citations: Citation[];
 }
 

@@ -15,10 +15,24 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from . import quotes
 
 SYNTAX = '# [[<document file name>:<from>-<to>]] "<quoted text>"'
+
+
+class Status(StrEnum):
+    """The status of a citation in the citation map; a rule's is uncited without citations, else the worst of
+    its citations' (invalid > repaired > valid)."""
+
+    VALID = 'valid'
+    REPAIRED = 'repaired'
+    INVALID = 'invalid'
+    UNCITED = 'uncited'  # a rule's only
+
+
+HOLDS = (Status.VALID, Status.REPAIRED)  # a citation that holds: as cited, or once its line numbers are repaired
 
 _CITATION = re.compile(r'\[\[([^\]:]+):(\d+)-(\d+)\]\][ \t]*"(.*?)"(?=[ \t]*(?:\n|\Z))', re.DOTALL)
 _RULE_START = re.compile(r'^(?:default\s+)?[A-Za-z_][\w.\[\]"]*')
@@ -83,7 +97,7 @@ def check(citation: Citation, documents: dict[str, list[str]]) -> dict:
         'cited_from': citation.start,
         'cited_to': citation.end,
         'quote': citation.quote,
-        'status': 'invalid',
+        'status': Status.INVALID,
         'reason': '',
     }
     if citation.malformed:
@@ -113,9 +127,9 @@ def check(citation: Citation, documents: dict[str, list[str]]) -> dict:
         return entry
     entry.update({'from': start, 'to': end, 'quote': exact})
     if citation.start <= start and end <= citation.end:
-        entry['status'] = 'valid'
+        entry['status'] = Status.VALID
     else:
-        entry['status'] = 'repaired'
+        entry['status'] = Status.REPAIRED
         entry['reason'] = f'cited lines {citation.start}-{citation.end}, the quote is on lines {start}-{end}'
     return entry
 
@@ -127,6 +141,6 @@ def citation_map(policy: str, documents: dict[str, list[str]]) -> list[dict]:
     for rule in rules(policy):
         cited = [check(c, documents) for c in rule.citations]
         statuses = {c['status'] for c in cited}
-        status = next((s for s in ('invalid', 'repaired', 'valid') if s in statuses), 'uncited')
+        status = next((s for s in (Status.INVALID, Status.REPAIRED, Status.VALID) if s in statuses), Status.UNCITED)
         out.append({'rule': rule.name, 'head': rule.head, 'line': rule.line, 'status': status, 'citations': cited})
     return out
