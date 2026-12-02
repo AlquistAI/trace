@@ -157,6 +157,8 @@ or a folder of packs, for example a checkout of a benchmark in the same format. 
 uv run trace eval runs/ --packs ../benchmark/packs
 ```
 
+Results of one run over a 105-task benchmark (98 % solved, about 3 USD): [`docs/results.md`](docs/results.md).
+
 ## Linking output to source lines
 
 **Syntax.** A citation is a Rego comment directly above the rule it supports:
