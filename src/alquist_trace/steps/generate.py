@@ -1,4 +1,5 @@
-"""Stage generate: one prompt to the model, its answer and the policy extracted from it.
+"""Stage generate: one prompt to the model, its answer and the policy extracted from it. The prompt shows the
+clauses chosen in retrieval.json when the retrieve stage ran, else every norm document in full.
 
 RUN_DIR/prompt.json    the messages sent (or that would be sent, in a dry run)
 RUN_DIR/prompt.md      the same, readable
@@ -11,9 +12,10 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from .. import providers
-from ..files import write_json
+from ..files import read_json, write_json
 from ..packs import read_task
 from ..prompt import as_markdown, build_messages, extract_rego
+from ..retrieval import excerpts
 
 
 class Generated(BaseModel):
@@ -27,7 +29,9 @@ class Generated(BaseModel):
 async def generate(inputs, deps) -> Generated:
     request = inputs['request']
     run_dir = deps.run_dir
-    messages = build_messages(read_task(run_dir / 'input'))
+    task = read_task(run_dir / 'input')
+    retrieval = run_dir / 'retrieval.json'  # written by the retrieve stage; without it every document goes in full
+    messages = build_messages(task, excerpts(task, read_json(retrieval)) if retrieval.is_file() else None)
     write_json(run_dir / 'prompt.json', messages)
     (run_dir / 'prompt.md').write_text(as_markdown(messages), encoding='utf-8')
     for stale in ('answer.md', 'policy.rego'):  # a repeated step must not leave the previous answer behind

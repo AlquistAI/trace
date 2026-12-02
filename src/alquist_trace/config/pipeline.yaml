@@ -5,6 +5,9 @@ stages:
   load:
     run: alquist_trace.steps.load.load
     output: alquist_trace.steps.load.Loaded
+  retrieve:
+    run: alquist_trace.steps.retrieve.retrieve
+    output: alquist_trace.steps.retrieve.Retrieved
   generate:
     run: alquist_trace.steps.generate.generate
     output: alquist_trace.steps.generate.Generated
