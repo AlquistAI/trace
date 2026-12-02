@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from ..packs import PackError, copy_visible, read_task
+from ..packs import PackError, copy_visible, pack_id, read_task
 
 
 class DocumentLines(BaseModel):
@@ -26,7 +26,7 @@ async def load(inputs, deps) -> Loaded:
     copy_visible(request.pack, request.task, deps.run_dir / 'input')
     task = read_task(deps.run_dir / 'input')
     return Loaded(
-        pack=task.pack.get('id', request.pack.name),
+        pack=pack_id(deps.run_dir / 'input'),
         task=task.meta.get('id', request.task),
         package=task.package,
         documents=[DocumentLines(name=d.name, lines=len(d.lines)) for d in task.documents],

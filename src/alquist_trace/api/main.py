@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from ..env import load_env
 from ..files import current_version
-from ..packs import PackError
+from ..packs import PackError, task_ids, task_meta
 from ..pipeline import Config
 from . import catalogue, jobs
 
@@ -53,7 +53,7 @@ class Pack(BaseModel):
     id: str
     title: str
     organisation: str = ''
-    source: catalogue.Source
+    origin: catalogue.Origin = Field(description='Where the pack comes from: bundled with the app or uploaded.')
     tasks: list[TaskInfo]
 
 
@@ -184,8 +184,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             pack = catalogue.find(body.pack)
         except KeyError:
             raise HTTPException(404, f'norm pack not found: {body.pack}') from None
-        task = next((t for t in catalogue.describe(pack, 'bundled')['tasks'] if t['id'] == body.task), None)
-        title = (body.name or '').strip() or (task['title'] if task else body.task)
+        title = (body.name or '').strip() or (body.task in task_ids(pack) and task_meta(pack, body.task).get('title')) or body.task
         try:
             rid, _ = jobs.create_run(title, pack, body.task, body.pack)
         except PackError as error:

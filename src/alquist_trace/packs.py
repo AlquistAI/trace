@@ -10,7 +10,10 @@
       examples.json           visible   public examples [{input, expected}]
       reference.rego, tests.json, ...   hidden: never copied into a run, never shown to a model
 
-A run keeps what the model may see in RUN_DIR/input/ with the same layout: pack.json, docs/, task/.
+A pack is addressed by its id: pack.json `id`, else the name of its folder (pack_id).
+
+A run keeps what the model may see in RUN_DIR/input/ with the same layout: pack.json, docs/, task/. Its pack.json
+always has the pack's `id`, so the run folder names its pack whatever the folder it was loaded from.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+
+from .files import write_json
 
 VISIBLE = ('task.md', 'task.json', 'input_schema.json', 'examples.json')
 
@@ -49,8 +54,35 @@ class Task:
         return self.meta['package']
 
 
+def _read(path: Path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def pack_meta(pack: Path) -> dict:
+    """pack.json of a norm pack."""
+    return _read(Path(pack) / 'pack.json')
+
+
+def pack_id(pack: Path) -> str:
+    """The id of a norm pack (or of the pack copied into a run's input folder): pack.json `id`, else its folder name."""
+    return pack_meta(pack).get('id') or Path(pack).name
+
+
 def task_ids(pack: Path) -> list[str]:
     return sorted(p.name for p in (Path(pack) / 'tasks').glob('*') if (p / 'task.json').is_file())
+
+
+def task_meta(pack: Path, task_id: str) -> dict:
+    """task.json of task `task_id` of a norm pack."""
+    return _read(Path(pack) / 'tasks' / task_id / 'task.json')
+
+
+def hidden_tests(pack: Path, task_id: str) -> list[dict]:
+    """The hidden tests of a task, [{name, input, expected}] (tests.json); PackError when it has none."""
+    path = Path(pack) / 'tasks' / task_id / 'tests.json'
+    if not path.is_file():
+        raise PackError(f'{pack_id(pack)}.{task_id} has no hidden tests (tests.json)')
+    return _read(path)
 
 
 def copy_visible(pack: Path, task_id: str, input_dir: Path) -> None:
@@ -61,7 +93,7 @@ def copy_visible(pack: Path, task_id: str, input_dir: Path) -> None:
     task = pack / 'tasks' / task_id
     if not (task / 'task.json').is_file():
         raise PackError(f'no task {task_id!r} in {pack.name}; tasks: {", ".join(task_ids(pack)) or "none"}')
-    meta = json.loads((pack / 'pack.json').read_text(encoding='utf-8'))
+    meta = pack_meta(pack)
     if not meta.get('docs'):
         raise PackError(f'{pack.name}/pack.json lists no documents')
     missing = [d for d in meta['docs'] if not (pack / 'docs' / d).is_file()] + [f for f in VISIBLE if not (task / f).is_file()]
@@ -69,7 +101,7 @@ def copy_visible(pack: Path, task_id: str, input_dir: Path) -> None:
         raise PackError(f'{pack.name}.{task_id}: missing {", ".join(missing)}')
     (input_dir / 'docs').mkdir(parents=True, exist_ok=True)
     (input_dir / 'task').mkdir(parents=True, exist_ok=True)
-    _copy(pack / 'pack.json', input_dir / 'pack.json')
+    write_json(input_dir / 'pack.json', {'id': pack_id(pack), **meta})
     for name in meta['docs']:
         _copy(pack / 'docs' / name, input_dir / 'docs' / name)
     for name in VISIBLE:
@@ -87,7 +119,7 @@ def read_task(input_dir: Path) -> Task:
     """The task as copied into a run's input folder by copy_visible."""
 
     def load(name: str):
-        return json.loads((input_dir / name).read_text(encoding='utf-8'))
+        return _read(input_dir / name)
 
     if not (input_dir / 'task' / 'task.json').is_file():
         raise PackError(f'{input_dir} has no task: run the load step first')

@@ -201,7 +201,7 @@ export default function HomePage() {
                 {packs?.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
-                    {p.source === 'uploaded' ? ' (uploaded)' : ''}
+                    {p.origin === 'uploaded' ? ' (uploaded)' : ''}
                   </option>
                 ))}
               </Select>

@@ -76,6 +76,6 @@ export interface Pack {
   id: string;
   title: string;
   organisation: string;
-  source: 'bundled' | 'uploaded';
+  origin: 'bundled' | 'uploaded';
   tasks: TaskInfo[];
 }

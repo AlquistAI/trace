@@ -55,7 +55,7 @@ def test_bundled_norm_packs_are_listed_with_their_tasks(api):
             'id': 'demo_equipment_harbourlight',
             'title': 'Equipment loan and return norms',
             'organisation': 'Harbourlight Studios (fictional)',
-            'source': 'bundled',
+            'origin': 'bundled',
             'tasks': [{'id': 't1_loan', 'title': 'Equipment loan check'}, {'id': 't2_return', 'title': 'Equipment return check'}],
         }
     ]
@@ -112,7 +112,7 @@ def test_an_uploaded_norm_pack_is_listed_and_a_run_on_its_task_finishes(api, tmp
     uploaded = api.post('/api/packs', files=pack_files(pack, 'my-folder'))
 
     assert uploaded.status_code == 200
-    assert (uploaded.json()['id'], uploaded.json()['source']) == ('my_pack', 'uploaded')
+    assert (uploaded.json()['id'], uploaded.json()['origin']) == ('my_pack', 'uploaded')
     assert [p['id'] for p in api.get('/api/packs').json()] == ['demo_equipment_harbourlight', 'my_pack']
     run = finished(api, api.post('/api/runs', json={'pack': 'my_pack', 'task': 't1_loan'}).json()['id'])
     assert (run['state'], run['policy']) == ('done', POLICY)

@@ -17,11 +17,11 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from ..packs import PackError, task_ids
+from ..packs import PackError, pack_id, pack_meta, task_ids, task_meta
 from .jobs import storage_root
 
 REPO = Path(__file__).resolve().parents[3]
-Source = Literal['bundled', 'uploaded']
+Origin = Literal['bundled', 'uploaded']  # where a pack comes from
 
 
 def bundled_root() -> Path:
@@ -32,23 +32,12 @@ def uploaded_root() -> Path:
     return storage_root() / 'packs'
 
 
-def _meta(path: Path) -> dict:
-    return json.loads((path / 'pack.json').read_text(encoding='utf-8'))
-
-
-def pack_id(path: Path) -> str:
-    return _meta(path).get('id') or path.name
-
-
-def describe(path: Path, source: Source) -> dict:
+def describe(path: Path, origin: Origin) -> dict:
     """What the review web shows of a pack: id, title, organisation, where it comes from and its tasks."""
-    meta = _meta(path)
-    tasks = []
-    for tid in task_ids(path):
-        task = json.loads((path / 'tasks' / tid / 'task.json').read_text(encoding='utf-8'))
-        tasks.append({'id': tid, 'title': task.get('title') or tid})
-    return {'id': meta.get('id') or path.name, 'title': meta.get('title') or path.name, 'organisation': meta.get('organisation', ''),
-            'source': source, 'tasks': tasks}  # fmt: skip
+    meta = pack_meta(path)
+    tasks = [{'id': tid, 'title': task_meta(path, tid).get('title') or tid} for tid in task_ids(path)]
+    return {'id': pack_id(path), 'title': meta.get('title') or path.name, 'organisation': meta.get('organisation', ''),
+            'origin': origin, 'tasks': tasks}  # fmt: skip
 
 
 def _folders(root: Path) -> list[Path]:
@@ -58,10 +47,10 @@ def _folders(root: Path) -> list[Path]:
 def list_packs() -> list[dict]:
     """Bundled packs first, then uploaded ones; each sorted by folder name. Unreadable packs are skipped."""
     out = []
-    for source, root in (('bundled', bundled_root()), ('uploaded', uploaded_root())):
+    for origin, root in (('bundled', bundled_root()), ('uploaded', uploaded_root())):
         for path in _folders(root):
             try:
-                out.append(describe(path, source))
+                out.append(describe(path, origin))
             except (OSError, ValueError):
                 continue
     return out

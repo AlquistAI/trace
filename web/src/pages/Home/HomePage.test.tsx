@@ -10,13 +10,13 @@ const PACKS = [
     id: 'harbour',
     title: 'Equipment loan norms',
     organisation: 'Harbourlight',
-    source: 'bundled',
+    origin: 'bundled',
     tasks: [
       { id: 't1_loan', title: 'Equipment loan check' },
       { id: 't2_return', title: 'Late return fee' },
     ],
   },
-  { id: 'travel', title: 'Travel norms', organisation: '', source: 'uploaded', tasks: [{ id: 'flights', title: 'Flight class' }] },
+  { id: 'travel', title: 'Travel norms', organisation: '', origin: 'uploaded', tasks: [{ id: 'flights', title: 'Flight class' }] },
 ];
 
 const EARLIER = {
@@ -41,7 +41,7 @@ function serve() {
     if (init?.method === 'POST') {
       posted.push({ path, body: init.body });
       if (path === '/api/runs') return json({ ...EARLIER, id: 'NEW', state: 'queued' });
-      if (path === '/api/packs') return json({ id: 'mine', title: 'My norms', organisation: '', source: 'uploaded', tasks: [{ id: 'x', title: 'X task' }] });
+      if (path === '/api/packs') return json({ id: 'mine', title: 'My norms', organisation: '', origin: 'uploaded', tasks: [{ id: 'x', title: 'X task' }] });
     }
     if (path === '/api/packs') return json(PACKS);
     if (path === '/api/runs') return json([EARLIER]);

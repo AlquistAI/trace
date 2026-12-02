@@ -22,7 +22,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import opa
+from . import opa, packs
 from .citations.rego import citation_map
 from .files import current_version, read_json
 from .packs import PackError, read_task
@@ -39,8 +39,7 @@ def find_pack(pack_id: str, places: list[Path]) -> Path:
     """The folder of the norm pack `pack_id`: one of `places`, or a folder directly inside one of them."""
     for place in places:
         for candidate in (place, *sorted(p for p in place.glob('*') if p.is_dir())):
-            meta = candidate / 'pack.json'
-            if meta.is_file() and json.loads(meta.read_text(encoding='utf-8')).get('id', candidate.name) == pack_id:
+            if (candidate / 'pack.json').is_file() and packs.pack_id(candidate) == pack_id:
                 return candidate
     raise PackError(f'norm pack {pack_id!r} not found in {", ".join(map(str, places))}; pass its folder with --packs')
 
@@ -53,15 +52,9 @@ class HiddenTask:
 
 
 def hidden_task(pack: Path, task_id: str) -> HiddenTask:
-    folder = pack / 'tasks' / task_id
-    if not (folder / 'tests.json').is_file():
-        raise PackError(f'{pack.name}.{task_id} has no hidden tests (tests.json)')
-    meta = json.loads((folder / 'task.json').read_text(encoding='utf-8'))
-    return HiddenTask(
-        package=meta['package'],
-        outputs={o['name']: o for o in meta['outputs']},
-        tests=json.loads((folder / 'tests.json').read_text(encoding='utf-8')),
-    )
+    tests = packs.hidden_tests(pack, task_id)
+    meta = packs.task_meta(pack, task_id)
+    return HiddenTask(package=meta['package'], outputs={o['name']: o for o in meta['outputs']}, tests=tests)
 
 
 # --- running the policy -----------------------------------------------------------------------------------------
@@ -231,7 +224,7 @@ def citation_counts(run_dir: Path, policy: str | None) -> dict:
 
 def score_run(run_dir: Path, places: list[Path]) -> dict:
     task = read_task(run_dir / 'input')
-    pack_id, task_id = task.pack.get('id'), task.meta.get('id')
+    pack_id, task_id = packs.pack_id(run_dir / 'input'), task.meta.get('id')
     hidden = hidden_task(find_pack(pack_id, places), task_id)
     policy_file = run_dir / 'policy.rego'
     policy = policy_file.read_text(encoding='utf-8') if policy_file.is_file() else None

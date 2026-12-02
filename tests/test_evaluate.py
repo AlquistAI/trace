@@ -161,3 +161,15 @@ def test_citation_validity_is_that_of_the_current_policy_version_after_a_saved_e
     report = evaluate(capsys, run)
 
     assert (report['overall']['valid_cited_rules'], report['overall']['cited_rules']) == (3, 5)
+
+
+def test_a_pack_without_an_id_in_pack_json_goes_by_its_folder_name(tmp_path, checkout, opa_binary, capsys):
+    pack = checkout / 'orders'
+    meta = json.loads((pack / 'pack.json').read_text(encoding='utf-8'))
+    del meta['id']
+    (pack / 'pack.json').write_text(json.dumps(meta), encoding='utf-8')
+    run = make_run(tmp_path / 'run', reference(pack, 't1_lines'), pack, 't1_lines')
+
+    report = evaluate(capsys, run, '--packs', checkout)
+
+    assert (report['runs'][0]['pack'], report['runs'][0]['status']) == ('orders', 'pass')
