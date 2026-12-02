@@ -1,0 +1,137 @@
+/**
+ * One run ("/runs/:id"): its status while the pipeline runs, then its norm documents with line numbers.
+ */
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useParams } from 'react-router-dom';
+import styled from 'styled-components';
+import { ArrowLeft } from 'lucide-react';
+import { api } from '../../api/client';
+import type { DocumentInfo, Run } from '../../api/types';
+import { NAV_SLOT_ID } from '../../components/Layout/AppShell';
+import NormPane from '../../components/Norms/NormPane';
+import Badge from '../../components/ui/Badge';
+import Spinner from '../../components/ui/Spinner';
+import { isActive, POLL_MS, STATE_LABEL, STATE_TONE } from '../state';
+
+const Bar = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: ${({ theme }) => theme.borders.default};
+  background: ${({ theme }) => theme.colors.white};
+  flex-shrink: 0;
+
+  h1 {
+    font-family: ${({ theme }) => theme.fonts.display};
+    font-size: 16px;
+  }
+`;
+
+const Problem = styled.div`
+  padding: 8px 16px;
+  border-bottom: ${({ theme }) => theme.borders.default};
+  background: #fee2e2;
+  font-size: 13px;
+  white-space: pre-wrap;
+`;
+
+const Center = styled.div`
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: ${({ theme }) => theme.colors.mutedText};
+`;
+
+const BackLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid ${({ theme }) => theme.sidebar.divider};
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: ${({ theme }) => theme.sidebar.muted};
+
+  &:hover {
+    background: ${({ theme }) => theme.sidebar.hover};
+    color: ${({ theme }) => theme.sidebar.text};
+  }
+`;
+
+function NavBack() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById(NAV_SLOT_ID)), []);
+  if (!slot) return null;
+  return createPortal(
+    <BackLink to="/">
+      <ArrowLeft size={14} /> All runs
+    </BackLink>,
+    slot,
+  );
+}
+
+export default function RunPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const [run, setRun] = useState<Run | null>(null);
+  const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.listDocuments(id).then(setDocuments, (e: Error) => setError(e.message));
+  }, [id]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let cancelled = false;
+    const poll = () =>
+      api.getRun(id).then(
+        (r) => {
+          if (cancelled) return;
+          setRun(r);
+          if (isActive(r.state)) timer = setTimeout(poll, POLL_MS);
+        },
+        (e: Error) => !cancelled && setError(e.message),
+      );
+    poll();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [id]);
+
+  if (error)
+    return (
+      <>
+        <NavBack />
+        <Center role="alert">The run could not be loaded: {error}</Center>
+      </>
+    );
+  if (!run || !documents)
+    return (
+      <Center>
+        <Spinner $size={24} /> Loading the run…
+      </Center>
+    );
+  return (
+    <>
+      <NavBack />
+      <Bar>
+        <h1>{run.name}</h1>
+        <Badge tone={STATE_TONE[run.state]}>{STATE_LABEL[run.state]}</Badge>
+        {isActive(run.state) && <Spinner $size={16} />}
+      </Bar>
+      {run.error && <Problem role="alert">{run.error}</Problem>}
+      {run.warnings.map((w) => (
+        <Problem key={w}>{w}</Problem>
+      ))}
+      <NormPane runId={run.id} documents={documents} />
+    </>
+  );
+}
