@@ -26,7 +26,7 @@ scripts/fetch_opa.sh                       # once: the pinned OPA into .tools/ (
 uv run trace run packs/demo_equipment_harbourlight t1_loan --dry-run   # a run; --dry-run calls no model
 uv run --extra api python -m pytest        # Python tests
 uv run ruff check src tests && uv run ruff format --check src tests
-cd web && pnpm test && pnpm exec tsc -b    # web tests and type check
+cd web && pnpm test && pnpm exec tsc -b    # web tests (two workers) and type check
 docker compose up --build                  # the whole app on :8000 (built web + API + OPA)
 ```
 

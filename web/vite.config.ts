@@ -15,5 +15,8 @@ export default defineConfig({
     setupFiles: ['src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    // At most two test workers, so parallel runs (several agents, CI) don't take every core of the machine.
+    maxWorkers: 2,
+    minWorkers: 1,
   },
 });
